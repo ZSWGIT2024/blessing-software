@@ -16,6 +16,10 @@ public interface AuthService {
 
     void resetPassword(ResetPasswordRequest request);
 
+    ChangeAccountResult changeAccount(ChangeAccountRequest request);
+
+    void resetPasswordByCode(ResetPasswordByCodeRequest request);
+
     void logout(Integer userId, String token);
 
     Map<String, Object> refreshToken(String refreshToken);

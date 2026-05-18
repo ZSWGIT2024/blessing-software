@@ -93,7 +93,7 @@
         </div>
 
         <button class="control-btn close" @click="close">X</button>
-        <ForgotPassword v-if="showForgotModal" @close="showForgotModal = false" />
+        <ChangePassword v-if="showForgotModal" :isLoggedIn="false" @close="showForgotModal = false" />
       </div>
     </div>
   
@@ -105,7 +105,7 @@ import { useRouter } from 'vue-router'
 import { useUserInfoStore } from '@/stores/userInfo'
 import UserAgreement from './UserAgreement.vue'
 import SocialLogin from './SocialLogin.vue'
-import ForgotPassword from './ForgotPassword.vue'
+import ChangePassword from './ChangePassword.vue'
 import VerificationCode from './VerificationCode.vue'
 import { userRegisterService, userLoginService, sendSMSCodeService, userLoginByCodeService, getCaptchaService } from '@/api/user'
 import { ElMessage } from 'element-plus'

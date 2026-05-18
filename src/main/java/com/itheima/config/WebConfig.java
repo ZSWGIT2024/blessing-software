@@ -19,6 +19,6 @@ public class WebConfig implements WebMvcConfigurer {
         //登录和注册不需要拦截
         registry.addInterceptor(loginInterceptor)
                 .excludePathPatterns("/user/register", "/user/login", "/user/loginByCode", "/user/captcha",
-                        "/user/sendSMSCode", "/user/refreshToken");
+                        "/user/sendSMSCode", "/user/resetPwdByCode", "/user/refreshToken");
     }
 }
