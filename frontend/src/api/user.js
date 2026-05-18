@@ -104,6 +104,20 @@ export const checkUsernameService = (username, excludeUserId) => {
   return request.get('/user/checkUsername', { params })
 }
 
+// 更换手机号/邮箱
+export const changeAccountService = (data) => {
+  return request.post('/user/changeAccount', data, {
+    headers: { 'Content-Type': 'application/json' }
+  });
+}
+
+// 忘记密码（无需登录态）
+export const useResetPwdByCodeService = (data) => {
+  return request.post('/user/resetPwdByCode', data, {
+    headers: { 'Content-Type': 'application/json' }
+  });
+}
+
 //定义一个方法，用来发送异步请求，获取条件搜索的文章列表
 export function searchArticleList(params) {
   return request.get('/article/search', {

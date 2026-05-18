@@ -42,6 +42,9 @@ public interface UserService {
     //更新用户邮箱（邮箱注册后回填）
     void updateUserEmail(Integer userId, String email);
 
+    //更新用户手机号
+    void updatePhone(Integer userId, String phone);
+
     // 新增的管理员方法
 
     /**

@@ -58,6 +58,10 @@ public interface UserMapper {
     @Update("update user set email = #{email}, update_time = now() where id = #{id}")
     void updateEmail(@Param("id") Integer id, @Param("email") String email);
 
+    // 更新用户手机号
+    @Update("update user set phone = #{phone}, update_time = now() where id = #{id}")
+    void updatePhone(@Param("id") Integer id, @Param("phone") String phone);
+
     /**
      * 更新用户在线状态
      */

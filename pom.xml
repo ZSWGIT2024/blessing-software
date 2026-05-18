@@ -129,11 +129,11 @@
                  <version>2.0.5</version>
         </dependency>
 
-        <!--        阿里云短信服务依赖-->
+        <!--        阿里云SDK核心依赖（通用API调用）-->
         <dependency>
-                <groupId>com.aliyun</groupId>
-            <artifactId>dysmsapi20170525</artifactId>
-            <version>4.1.2</version>
+            <groupId>com.aliyun</groupId>
+            <artifactId>aliyun-java-sdk-core</artifactId>
+            <version>4.5.10</version>
         </dependency>
 
         <!--        如使用Java 9及以上版本，需要添加以下JAXB相关依赖。-->

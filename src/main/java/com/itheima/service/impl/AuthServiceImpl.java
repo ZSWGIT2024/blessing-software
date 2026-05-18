@@ -281,7 +281,7 @@ public class AuthServiceImpl implements AuthService {
         String target = request.getTarget();
         String type = request.getType() != null ? request.getType() : "login";
 
-        if (!Arrays.asList("login", "register", "reset").contains(type)) {
+        if (!Arrays.asList("login", "register", "reset", "change_account").contains(type)) {
             throw new BusinessException("验证码类型错误");
         }
 
@@ -297,24 +297,25 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException("发送过于频繁，请稍后再试");
         }
 
-        // 2. 生成6位数字验证码
-        String code = String.format("%06d", new Random().nextInt(999999));
-
-        // 3. 存储到Redis
+        // 2. 存储到Redis
         String cacheKey = "code:" + type + ":" + target;
         int expireMinutes = "register".equals(type) || "reset".equals(type) ? 10 : 5;
-        redisTemplate.opsForValue().set(cacheKey, code, expireMinutes, TimeUnit.MINUTES);
 
-        // 4. 发送
-        boolean success;
+        // 3. 发送
         if (isEmailTarget) {
-            success = emailService.send(target, code, type);
+            // 邮箱：本地生成验证码，通过邮件发送
+            String code = String.format("%06d", new Random().nextInt(999999));
+            if (!emailService.send(target, code, type)) {
+                throw new BusinessException("验证码发送失败");
+            }
+            redisTemplate.opsForValue().set(cacheKey, code, expireMinutes, TimeUnit.MINUTES);
         } else {
-            success = smsService.send(target, code, type);
-        }
-
-        if (!success) {
-            throw new BusinessException("验证码发送失败");
+            // 短信：阿里云API生成验证码并发送
+            String code = smsService.send(target, type);
+            if (code == null) {
+                throw new BusinessException("验证码发送失败");
+            }
+            redisTemplate.opsForValue().set(cacheKey, code, expireMinutes, TimeUnit.MINUTES);
         }
 
         log.info("验证码发送成功: target={}, type={}", target, type);
@@ -361,6 +362,116 @@ public class AuthServiceImpl implements AuthService {
         jwtTokenService.revokeRefreshToken(userId);
     }
 
+    // ==================== 更换手机号/邮箱 ====================
+
+    @Override
+    @Transactional
+    public ChangeAccountResult changeAccount(ChangeAccountRequest request) {
+        String code = request.getCode();
+        String newPhone = request.getNewPhone();
+        String newEmail = request.getNewEmail();
+        String verifyMethod = request.getVerifyMethod() != null ? request.getVerifyMethod() : "phone";
+
+        // 1. 获取当前用户（身份来源：JWT，非前端传参）
+        Map<String, Object> claims = ThreadLocalUtil.get();
+        Integer userId = (Integer) claims.get("id");
+        User user = userService.findUserById(userId);
+
+        // 2. 确定验证目标，核实验证码
+        String verifyTarget;
+        if ("email".equals(verifyMethod)) {
+            verifyTarget = user.getEmail();
+            if (verifyTarget == null || verifyTarget.isEmpty()) {
+                throw new BusinessException("当前未绑定邮箱，无法通过邮箱验证");
+            }
+        } else {
+            verifyTarget = user.getPhone();
+            if (verifyTarget == null || verifyTarget.isEmpty()) {
+                throw new BusinessException("当前未绑定手机号，无法通过手机验证");
+            }
+        }
+        verifyCode(verifyTarget, "change_account", code);
+
+        // 3. 更新手机号
+        if (newPhone != null && !newPhone.isEmpty()) {
+            if (!newPhone.matches("^1[3-9]\\d{9}$")) {
+                throw new BusinessException("手机号格式不正确");
+            }
+            User existPhone = userService.findByPhone(newPhone);
+            if (existPhone != null && !existPhone.getId().equals(userId)) {
+                throw new BusinessException("该手机号已被其他用户绑定");
+            }
+            userService.updatePhone(userId, newPhone);
+            user.setPhone(newPhone);
+            log.info("用户更换手机号成功: userId={}, newPhone={}", userId, newPhone);
+        }
+
+        // 4. 更新邮箱
+        if (newEmail != null && !newEmail.isEmpty()) {
+            if (!isEmail(newEmail)) {
+                throw new BusinessException("邮箱格式不正确");
+            }
+            User existEmail = userService.findByEmail(newEmail);
+            if (existEmail != null && !existEmail.getId().equals(userId)) {
+                throw new BusinessException("该邮箱已被其他用户绑定");
+            }
+            userService.updateUserEmail(userId, newEmail);
+            user.setEmail(newEmail);
+            log.info("用户更换邮箱成功: userId={}, newEmail={}", userId, newEmail);
+        }
+
+        // 5. 无变更
+        if ((newPhone == null || newPhone.isEmpty()) && (newEmail == null || newEmail.isEmpty())) {
+            throw new BusinessException("未提供新的手机号或邮箱");
+        }
+
+        // 6. 返回脱敏后的结果
+        return ChangeAccountResult.builder()
+                .phone(maskPhone(user.getPhone()))
+                .email(maskEmail(user.getEmail()))
+                .build();
+    }
+
+    // ==================== 忘记密码（无需登录态） ====================
+
+    @Override
+    @Transactional
+    public void resetPasswordByCode(ResetPasswordByCodeRequest request) {
+        String account = normalizeAccount(request.getAccount());
+        String code = request.getCode();
+        String newPwd = request.getNewPwd();
+        String rePwd = request.getRePwd();
+
+        if (newPwd == null || newPwd.isEmpty() || rePwd == null || rePwd.isEmpty()) {
+            throw new BusinessException("参数不能为空");
+        }
+        if (!newPwd.equals(rePwd)) {
+            throw new BusinessException("两次密码不一致");
+        }
+        if (!newPwd.matches("^[a-zA-Z0-9_.]{5,16}$")) {
+            throw new BusinessException("密码需为5-16位字母、数字、下划线或小数点");
+        }
+
+        // 1. 验证验证码
+        verifyCode(account, "reset", code);
+
+        // 2. 查找用户
+        User user = isEmail(account) ? userService.findByEmail(account) : userService.findByPhone(account);
+        if (user == null) {
+            throw new BusinessException("账号不存在");
+        }
+
+        // 3. 检查新旧密码是否相同
+        if (BCryptUtil.matches(newPwd, user.getPassword())) {
+            throw new BusinessException("新密码不能和旧密码相同");
+        }
+
+        // 4. 更新密码
+        userService.updatePasswordById(user.getId(), newPwd);
+
+        log.info("忘记密码-密码重置成功: userId={}, account={}", user.getId(), account);
+    }
+
     // ==================== 登出 ====================
 
     @Override
@@ -393,6 +504,18 @@ public class AuthServiceImpl implements AuthService {
     }
 
     // ==================== 私有辅助方法 ====================
+
+    private String maskPhone(String phone) {
+        if (phone == null || phone.length() < 7) return phone;
+        return phone.substring(0, 3) + "****" + phone.substring(7);
+    }
+
+    private String maskEmail(String email) {
+        if (email == null) return null;
+        int at = email.indexOf('@');
+        if (at <= 2) return email;
+        return email.substring(0, 2) + "***" + email.substring(at);
+    }
 
     private String normalizeAccount(String account) {
         if (account == null) return "";

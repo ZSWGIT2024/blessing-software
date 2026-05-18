@@ -22,6 +22,7 @@ public class User {
     @Pattern(regexp = "^[a-zA-Z0-9]{5,16}$")
     private String password;
 
+    
     @NotNull
     @Pattern(regexp = "^1[3-9]\\d{9}$")
     private String phone;
@@ -29,7 +30,7 @@ public class User {
     @Pattern(regexp = "^\\S{2,18}$")
     private String nickname;
 
-    @NotEmpty
+
     @Email
     private String email;
 
