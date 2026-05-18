@@ -18,8 +18,8 @@
           <select v-model="filterStatus" class="status-select" @change="handleFilterChange">
             <option value="pending">待审核</option>
             <option value="all">所有状态</option>
-            <option value="approved">已通过</option>
-            <option value="rejected">已拒绝</option>
+            <option value="active">已通过</option>
+            <option value="hidden">已拒绝</option>
           </select>
         </div>
 
@@ -187,7 +187,7 @@
       </button>
 
       <div class="page-info">
-        共 {{ totalItems }} 条，每页 {{ pageSize }} 条
+        共 {{ totalItems }} 条，每页 {{ pageSize * 2 }} 条
       </div>
     </div>
 
@@ -413,7 +413,7 @@ const loadMediaList = async () => {
 
       // 更新分页信息
       totalItems.value = (response1.data?.total || 0) + (response2.data?.total || 0)
-      totalPages.value = Math.ceil(totalItems.value / pageSize.value)
+      totalPages.value = Math.ceil(totalItems.value / pageSize.value / 2)
 
       // 清空选择
       selectedItems.value = []
@@ -775,10 +775,8 @@ const formatDuration = (seconds) => {
 const getStatusText = (status) => {
   const statusMap = {
     pending: '待审核',
-    approved: '已通过',
-    rejected: '已拒绝',
-    active: '已激活',
-    hidden: '已隐藏'
+    active: '已通过',
+    hidden: '已拒绝'
   }
   return statusMap[status] || status
 }
@@ -787,8 +785,6 @@ const getStatusText = (status) => {
 const getStatusClass = (status) => {
   const classMap = {
     pending: 'status-pending',
-    approved: 'status-approved',
-    rejected: 'status-rejected',
     active: 'status-active',
     hidden: 'status-hidden'
   }

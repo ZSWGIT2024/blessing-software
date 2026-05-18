@@ -12,7 +12,7 @@ export const userRegisterService = (registerData) => {
   return request.post('/user/register', params);
 }
 
-//提供调用根据用户名和密码登录接口的方法（支持手机号或邮箱）
+//提供调用根据用户手机号或邮箱和密码登录接口的方法（支持手机号或邮箱）
 export const userLoginService = (loginData) => {
   const params = new URLSearchParams()
   params.append('account', loginData.account);
@@ -32,7 +32,7 @@ export const userLogoutService = () => {
   return request.post('/user/logout');
 }
 
-//提供调用根据用户名和验证码登录接口的方法
+//提供调用根据验证码登录接口的方法
 export const userLoginByCodeService = (loginData) => {
    const params = new URLSearchParams()
   for (let key in loginData) {
@@ -102,6 +102,20 @@ export const checkUsernameService = (username, excludeUserId) => {
   const params = { username }
   if (excludeUserId != null) params.excludeUserId = excludeUserId
   return request.get('/user/checkUsername', { params })
+}
+
+// 更换手机号/邮箱
+export const changeAccountService = (data) => {
+  return request.post('/user/changeAccount', data, {
+    headers: { 'Content-Type': 'application/json' }
+  });
+}
+
+// 忘记密码（无需登录态）
+export const useResetPwdByCodeService = (data) => {
+  return request.post('/user/resetPwdByCode', data, {
+    headers: { 'Content-Type': 'application/json' }
+  });
 }
 
 //定义一个方法，用来发送异步请求，获取条件搜索的文章列表
