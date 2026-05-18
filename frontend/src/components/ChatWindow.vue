@@ -114,24 +114,20 @@ const showFavorites = ref(false)
 const localBgInput = ref(null)
 
 const presetBackgrounds = [
-  { name: '图1', url: '/images/x (1).jpg' },
-  { name: '图2', url: '/images/x (2).jpg' },
-  { name: '图3', url: '/images/x (3).jpg' },
-  { name: '图4', url: '/images/x (4).jpg' },
-  { name: '图5', url: '/images/x (5).jpg' },
-  { name: '图6', url: '/images/x (6).jpg' },
-  { name: '动图1', url: '/images/x (1).png' },
-  { name: '动图2', url: '/images/x (2).png' },
-  { name: '动图3', url: '/images/x (3).png' },
-  { name: '动图4', url: '/images/x (4).png' },
-  { name: '动图5', url: '/images/x (5).png' },
-  { name: '动图6', url: '/images/x (6).png' },
-  { name: '动图7', url: '/images/x (7).png' },
-  { name: '动图8', url: '/images/x (8).png' },
-  { name: '动图9', url: '/images/x (9).png' },
-  { name: '动图10', url: '/images/x (10).png' },
-  { name: '动图11', url: '/images/x (11).png' },
-  { name: '动图12', url: '/images/x (12).png' }
+  { name: '图1', url: '/images/路人女主的养成方法 (1).jpg' },
+  { name: '图2', url: '/images/路人女主的养成方法 (3).jpg' },
+  { name: '图3', url: '/images/路人女主的养成方法 (7).jpg' },
+  { name: '图4', url: '/images/路人女主的养成方法 (8).jpg' },
+  { name: '图5', url: '/images/路人女主的养成方法 (9).jpg' },
+  { name: '图6', url: '/images/路人女主的养成方法 (11).jpg' },
+  { name: '动图1', url: '/images/路人女主的养成方法 (12).jpg' },
+  { name: '动图2', url: '/images/路人女主的养成方法 (13).jpg' },
+  { name: '动图3', url: '/images/路人女主的养成方法 (14).jpg' },
+  { name: '动图4', url: '/images/路人女主的养成方法 (15).jpg' },
+  { name: '动图5', url: '/images/路人女主的养成方法 (17).jpg' },
+  { name: '动图6', url: '/images/路人女主的养成方法 (18).jpg' },
+  { name: '动图7', url: '/images/路人女主的养成方法 (19).jpg' },
+  { name: '动图8', url: '/images/路人女主的养成方法 (20).jpg' }
 ]
 
 const selectBg = (url) => {

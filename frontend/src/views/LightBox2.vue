@@ -337,12 +337,12 @@ defineExpose({ open, close })
 
 .lightbox-controls {
   position: fixed;
-  bottom: 20px;
+  bottom: -5px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  background: rgba(90, 74, 74, 0.7);
+  background: rgba(90, 74, 74, 0.1);
   padding: 8px 16px;
   border-radius: 4px;
 }
@@ -382,7 +382,7 @@ defineExpose({ open, close })
 
 .counter {
   margin: 0 1rem;
-  color: rgb(42, 223, 230);
+  color: rgb(229, 245, 5);
 }
 
 

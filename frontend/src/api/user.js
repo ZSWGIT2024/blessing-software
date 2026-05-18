@@ -12,7 +12,7 @@ export const userRegisterService = (registerData) => {
   return request.post('/user/register', params);
 }
 
-//提供调用根据用户名和密码登录接口的方法（支持手机号或邮箱）
+//提供调用根据用户手机号或邮箱和密码登录接口的方法（支持手机号或邮箱）
 export const userLoginService = (loginData) => {
   const params = new URLSearchParams()
   params.append('account', loginData.account);
@@ -32,7 +32,7 @@ export const userLogoutService = () => {
   return request.post('/user/logout');
 }
 
-//提供调用根据用户名和验证码登录接口的方法
+//提供调用根据验证码登录接口的方法
 export const userLoginByCodeService = (loginData) => {
    const params = new URLSearchParams()
   for (let key in loginData) {

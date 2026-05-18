@@ -11,7 +11,7 @@
         </el-form-item>
         <el-form-item label="新密码" prop="newPassword">
           <el-input v-model="passwordForm.newPassword" type="password"
-            placeholder="只能是数字,字母,下划线,点"></el-input>
+            placeholder="只能包含数字,字母,下划线,点"></el-input>
         </el-form-item>
         <el-form-item label="确认密码" prop="confirmNewPassword">
           <el-input v-model="passwordForm.confirmNewPassword" type="password"
@@ -24,7 +24,7 @@
           {{ countdown > 0 ? `${countdown}s后重发` : '获取验证码' }}
         </el-button>
         <el-form-item>
-          <el-button type="primary" @click="submitPasswordForm()">修改</el-button>
+          <el-button type="primary" @click="submitPasswordForm()">提交</el-button>
           <el-button type="danger" @click="resetPasswordForm()">重置</el-button>
           <el-button type="info" @click="cancelForm()">关闭</el-button>
         </el-form-item>
@@ -37,7 +37,7 @@
           <p>密码重置成功！</p>
           <p v-if="!isLoggedIn">请使用新密码登录</p>
         </div>
-        <el-button type="primary" @click="handleFinish">完成</el-button>
+        <el-button type="primary" @click="handleFinish">确认</el-button>
       </div>
     </div>
   </Teleport>
@@ -165,6 +165,7 @@ const getCode = async () => {
   try {
     const result = await sendSMSCodeService(account, 'reset')
     if (result.code === 0) {
+      ElMessage.success(isEmail(account) ? '验证码已发送至邮箱' : '验证码发送成功')
       isCounting.value = true
       countdown.value = 60
       timer.value = setInterval(() => {
@@ -174,7 +175,6 @@ const getCode = async () => {
           isCounting.value = false
         }
       }, 1000)
-      ElMessage.success(isEmail(account) ? '验证码已发送至邮箱' : '验证码发送成功')
     } else {
       ElMessage.error(result.msg || '验证码发送失败')
     }
@@ -287,7 +287,7 @@ onBeforeUnmount(() => {
 :deep(.el-form-item) {
   position: relative;
   margin: 30px auto;
-  width: 200px;
+  width: 270px;
   top: 430px;
   left: 120px;
 }
@@ -315,7 +315,7 @@ onBeforeUnmount(() => {
   position: relative;
   top: 410px;
   left: 470px;
-  font-size: 8px;
+  font-size: 10px;
   margin-left: -10px;
 }
 

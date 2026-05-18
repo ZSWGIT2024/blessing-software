@@ -16,7 +16,7 @@
         </select>
         <button @click="fetchRecords" :disabled="loading">查询</button>
         <button @click="resetFilters" class="secondary">重置</button>
-        <button @click="showAbnormalCheck" class="warning-btn">异常检测</button>
+        <button @click="showAbnormalCheck" class="warning-btn">IP异常登录检测</button>
       </div>
     </div>
 
@@ -77,7 +77,7 @@
     <div v-if="showAbnormalModal" class="modal-overlay">
       <div class="modal-content modal-sm">
         <div class="modal-header">
-          <h3>异常登录检测</h3>
+          <h3>IP异常登录检测</h3>
           <button @click="showAbnormalModal = false" class="close-btn">×</button>
         </div>
         <div class="modal-body">
@@ -87,7 +87,7 @@
           </div>
           <div class="modal-footer">
             <button @click="showAbnormalModal = false" class="secondary">取消</button>
-            <button @click="checkAbnormal" :disabled="abnormalChecking" class="primary-btn">检测</button>
+            <button @click="checkAbnormal" :disabled="abnormalChecking" class="primary-btn">检测IP异常登录</button>
           </div>
         </div>
       </div>
@@ -97,12 +97,12 @@
     <div v-if="showAbnormalResultModal" class="modal-overlay">
       <div class="modal-content">
         <div class="modal-header">
-          <h3>异常登录结果</h3>
+          <h3>IP异常登录结果</h3>
           <button @click="showAbnormalResultModal = false" class="close-btn">×</button>
         </div>
         <div class="modal-body">
           <div v-if="!abnormalResults || abnormalResults.length === 0" class="empty-state">
-            <p>未发现异常登录</p>
+            <p>未发现IP异常登录</p>
           </div>
           <table v-else class="record-table">
             <thead>
@@ -183,9 +183,9 @@ async function checkAbnormal() {
       showAbnormalModal.value = false
       showAbnormalResultModal.value = true
     } else {
-      alert(res.msg || '检测失败')
+      alert(res.msg || '检测IP异常登录失败')
     }
-  } catch { alert('检测失败') } finally { abnormalChecking.value = false }
+  } catch { alert('检测IP异常登录失败') } finally { abnormalChecking.value = false }
 }
 
 function formatDate(date) {

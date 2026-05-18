@@ -39,7 +39,7 @@
         <!-- 隐私设置 -->
         <div v-if="activeTab === 'privacy'" class="privacy-settings">
           <div class="setting-item">
-            <div class="setting-label">显示手机号</div>
+            <div class="setting-label">公开展示手机号码</div>
             <div class="setting-value">
               <label class="switch">
                 <input type="checkbox" v-model="privacySettings.showPhone">
@@ -48,23 +48,10 @@
             </div>
           </div>
           <div class="setting-item">
-            <div class="setting-label">显示邮箱</div>
+            <div class="setting-label">公开展示邮箱地址</div>
             <div class="setting-value">
               <label class="switch">
                 <input type="checkbox" v-model="privacySettings.showEmail">
-                <span class="slider round"></span>
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <!-- 通知设置 -->
-        <div v-if="activeTab === 'notifications'" class="notification-settings">
-          <div class="setting-item">
-            <div class="setting-label">系统消息</div>
-            <div class="setting-value">
-              <label class="switch">
-                <input type="checkbox" v-model="notificationSettings.systemMessages">
                 <span class="slider round"></span>
               </label>
             </div>
@@ -106,8 +93,7 @@ const showChangeEmail = ref(false)
 const activeTab = ref('account');
 const tabs = ref([
   { id: 'account', name: '账户设置' },
-  { id: 'privacy', name: '隐私设置' },
-  { id: 'notifications', name: '通知设置' }
+  { id: 'privacy', name: '隐私设置' }
 ]);
 
 const user = computed(() => ({
