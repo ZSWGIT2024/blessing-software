@@ -180,12 +180,13 @@ public class UserController {
     }
 
     /**
-     * 根据id获取用户信息
+     * 根据id获取用户信息（公共接口，返回脱敏数据）
      */
     @GetMapping("/{id}")
     public Result<User> getUserById(@PathVariable(name = "id") Integer id) {
         User user = userService.findUserById(id);
         if (user != null) {
+            maskSensitiveFields(user);
             return Result.success(user);
         } else {
             return Result.error("用户不存在");
@@ -255,6 +256,38 @@ public class UserController {
     }
 
     /**
+     * 更换手机号/邮箱（需登录态）
+     */
+    @PostMapping("/changeAccount")
+    public Result<ChangeAccountResult> changeAccount(@RequestBody ChangeAccountRequest request) {
+        try {
+            ChangeAccountResult result = authService.changeAccount(request);
+            return Result.success(result);
+        } catch (AuthServiceImpl.BusinessException e) {
+            return Result.error(e.getMessage());
+        } catch (Exception e) {
+            log.error("更换账号信息失败", e);
+            return Result.error("更换失败，请稍后重试");
+        }
+    }
+
+    /**
+     * 忘记密码（无需登录态，通过验证码重置密码）
+     */
+    @PostMapping("/resetPwdByCode")
+    public Result<Void> resetPwdByCode(@RequestBody ResetPasswordByCodeRequest request) {
+        try {
+            authService.resetPasswordByCode(request);
+            return Result.success();
+        } catch (AuthServiceImpl.BusinessException e) {
+            return Result.error(e.getMessage());
+        } catch (Exception e) {
+            log.error("忘记密码重置失败", e);
+            return Result.error("重置失败，请稍后重试");
+        }
+    }
+
+    /**
      * 刷新Access Token
      */
     @PostMapping("/refreshToken")
@@ -291,6 +324,19 @@ public class UserController {
     }
 
     // ==================== 辅助方法 ====================
+
+    /** 对公开接口返回的 User 进行手机号/邮箱脱敏 */
+    private void maskSensitiveFields(User user) {
+        if (user.getPhone() != null && user.getPhone().length() >= 11) {
+            user.setPhone(user.getPhone().substring(0, 3) + "****" + user.getPhone().substring(7));
+        }
+        if (user.getEmail() != null) {
+            int at = user.getEmail().indexOf('@');
+            if (at > 2) {
+                user.setEmail(user.getEmail().substring(0, 2) + "***" + user.getEmail().substring(at));
+            }
+        }
+    }
 
     /**
      * 将LoginResult DTO转换为API响应的Map格式（保持与旧接口完全兼容）

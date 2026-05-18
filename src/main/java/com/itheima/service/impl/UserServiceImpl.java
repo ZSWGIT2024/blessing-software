@@ -115,6 +115,11 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public void updatePhone(Integer userId, String phone) {
+        userMapper.updatePhone(userId, phone);
+    }
+
+    @Override
     public User findUserById(Integer id) {
         return userMapper.findUserById(id);
     }
