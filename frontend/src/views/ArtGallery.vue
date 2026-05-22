@@ -82,59 +82,52 @@ const artworks = ref([
     id: 1,
     title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (1).jpg',
-    year: '2023',
+    image: '/images/路人女主的养成方法 (1).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'left'
   },
   {
     id: 2,
-    title: '秋叶飘落',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (1).png',
-    year: '2023',
+    image: '/images/路人女主的养成方法 (2).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'left'
   },
   {
     id: 3,
-    title: '冬日雪景',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (2).png',
-    year: '2023',
+    image: '/images/路人女主的养成方法 (3).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'left'
   },
   {
     id: 4,
-    title: '星空夜',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (3).png',
-    year: '2023',
+    image: '/images/路人女主的养成方法 (4).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'left'
   },
   {
     id: 5,
-    title: '日出东方',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (4).png',
-    year: '2023',
+    image: '/images/路人女主的养成方法 (5).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'left'
   },
-  // 可以添加更多艺术作品...
   {
     id: 6,
-    title: '山水之间',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (5).png',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (6).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'left'
@@ -142,217 +135,211 @@ const artworks = ref([
   {
 
     id: 7,
-    title: '四季变化',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (6).png',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (7).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'left'
   },
   {
     id: 8,
-    title: '星空下的思考',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (7).png',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (8).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'left'
   },
   {
     id: 9,
-    title: '日出东方的希望',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (8).png',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (9).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'left'
   },
   {
     id: 10,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (9).png',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (10).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'right'
-  },
-  {
-    id: 10,
-    title: '山水之间的和谐',
-    artist: '未知艺术家',
-    image: '/images/x (10).png',
-    year: '2022',
-    category: '二次元',
-    description: '路人女主的养成方法',
-    wall: 'right'
+    wall: 'left'
   },
   {
     id: 11,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (11).png',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (11).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'right'
+    wall: 'left'
   },
   {
     id: 12,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (12).png',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (12).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'right'
-  },
-  {
+    wall: 'left'
+  }, {
     id: 13,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (2).jpg',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (13).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'left'
   },
   {
     id: 14,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (3).jpg',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (14).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'left'
   },
   {
     id: 15,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (4).jpg',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (15).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'left'
   },
   {
     id: 16,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (5).jpg',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (16).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'left'
-  },
-  {
+    wall: 'right'
+
+  }, {
     id: 17,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/x (6).jpg',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (17).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'left'
+    wall: 'right'
   },
   {
     id: 18,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/路人女主 (1).jpg',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (18).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'right'
   },
   {
     id: 19,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/路人女主 (2).jpg',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (19).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'right'
   },
   {
     id: 20,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/路人女主 (3).jpg',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (20).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'right'
   },
   {
     id: 21,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/路人女主 (4).jpg',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (21).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'right'
   },
   {
     id: 22,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/路人女主 (5).jpg',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (22).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'right'
   },
   {
     id: 23,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/路人女主 (1).png',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (23).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'right'
-  },
-  {
+  }, {
     id: 24,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/路人女主 (2).png',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (24).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'right'
   },
   {
     id: 25,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/路人女主 (3).png',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (25).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'right'
   },
   {
     id: 26,
-    title: '山水之间的和谐',
+    title: '加藤惠',
     artist: '未知艺术家',
-    image: '/images/路人女主 (4).png',
-    year: '2022',
+    image: '/images/路人女主的养成方法 (26).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
     wall: 'right'
   },
+  {
+    id: 27,
+    title: '加藤惠',
+    artist: '未知艺术家',
+    image: '/images/路人女主的养成方法 (27).jpg',
+    category: '二次元',
+    description: '路人女主的养成方法',
+    wall: 'right'
+  },
+  {
+    id: 28,
+    title: '加藤惠',
+    artist: '未知艺术家',
+    image: '/images/路人女主的养成方法 (28).jpg',
+    category: '二次元',
+    description: '路人女主的养成方法',
+    wall: 'right'
+  },
+  {
+    id: 29,
+    title: '加藤惠',
+    artist: '未知艺术家',
+    image: '/images/路人女主的养成方法 (29).jpg',
+    category: '二次元',
+    description: '路人女主的养成方法',
+    wall: 'right'
+  }
 
 ])
-//画廊页面的尝试代码
 // 处理点赞
 // 优化后的排序函数
 const sortedArts = computed(() => {

@@ -2,16 +2,16 @@
   <div class="art-frame" @click="handleClick(artwork)">
     <!-- 图片容器添加相对定位 -->
     <div class="media-container">
-      <!-- 如果是视频，添加视频覆盖层 -->
       <div class="media-wrapper" :class="{ 'video-wrapper': artwork.mediaType === 'video' }">
-        <!-- 如果作品的category字段中包含'AI'，则添加AI标识 -->
         <div v-if="artwork.category.includes('AI')" class="ai-tag">
           <span>AI</span>
         </div>
         <img :src="artwork.mediaType === 'video' ? artwork.thumbnailPath : artwork.image" :alt="artwork.title"
           class="art-image" :class="{ 'blur-image': artwork.status === 'pending' }">
-
-        <!-- 视频播放按钮 -->
+        <div class="view-count-badge" v-if="artwork.viewCount != null">
+          <span class="view-icon">👁</span>
+          <span class="view-number">{{ formattedViewCount }}</span>
+        </div>
         <div v-if="artwork.mediaType === 'video' && artwork.status === 'active'" class="video-play-overlay">
           <div class="video-play-button">
             <svg class="play-icon" viewBox="0 0 24 24">
@@ -20,8 +20,6 @@
           </div>
         </div>
       </div>
-
-      <!-- 待审核遮罩层 -->
       <div v-if="artwork.status === 'pending'" class="pending-overlay">
         <span class="pending-text">待审核</span>
       </div>
@@ -37,7 +35,7 @@
       <div v-if="artwork.status === 'active'" class="like-container">
         <span @click.stop="toggleLike" class="like-icon" :class="{ 'liked': liked }"
           :title="liked ? '取消喜欢' : '喜欢'">❤</span>
-        <span class="like-count" title="点赞数">{{ likes }}</span>
+        <span class="like-count" title="点赞数">{{ formattedLikeCount }}</span>
         <span @click.stop="toggleFavorite" class="fav-icon" :class="{ 'faved': isFaved }"
           :title="isFaved ? '取消收藏' : '收藏'">{{ isFaved ? '⭐' : '☆' }}</span>
         <span class="badge-row">
@@ -53,7 +51,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed } from 'vue'
 import { useUserInfoStore } from '@/stores/userInfo'
 import { toggleLikeService } from '@/api/media'
 import { toggleLikeSubmitService } from '@/api/submit'
@@ -63,8 +61,10 @@ import { ElMessage } from 'element-plus'
 const props = defineProps({ artwork: { type: Object, required: true } })
 const userStore = useUserInfoStore()
 const liked = ref(props.artwork.liked)
-const likes = ref(props.artwork.likes || 0)
-const isFaved = ref(false)
+const likes = ref(props.artwork.likes || props.artwork.likeCount || 0)
+const isFaved = ref(props.artwork.favorited || false)
+
+const mediaSource = computed(() => (props.artwork.category || '').includes('AI') ? 'user_media' : 'submit_media')
 
 const emit = defineEmits(['click'])
 const toggleLike = async () => {
@@ -87,14 +87,17 @@ const toggleLike = async () => {
 }
 
 const toggleFavorite = async () => {
-   // 如果作品状态为'pending'，则显示警告消息并返回
   if (props.artwork.status === 'pending') {
     ElMessage.warning('该作品正在审核中，暂时无法收藏')
     return
   }
   if (!props.artwork?.id) return
   try {
-    const res = await favoriteApi.toggleMediaFavorite(props.artwork.id, userStore.currentUser.id)
+    const res = await favoriteApi.toggleFavorite({
+      mediaId: props.artwork.id,
+      userId: userStore.currentUser.id,
+      mediaSource: mediaSource.value
+    })
     if (res.code === 0) {
       isFaved.value = !isFaved.value
       ElMessage.success(isFaved.value ? '已收藏' : '已取消收藏')
@@ -115,6 +118,18 @@ const popularLabel = computed(() => {
   if (v >= 10000) return '热门'
   if (v >= 1000) return '人气'
   return ''
+})
+const formattedViewCount = computed(() => {
+  const v = props.artwork.viewCount || 0
+  if (v >= 1000000) return (v / 1000000).toFixed(1).replace(/\.0$/, '') + 'M'
+  if (v >= 1000) return (v / 1000).toFixed(1).replace(/\.0$/, '') + 'K'
+  return String(v)
+})
+const formattedLikeCount = computed(() => {
+  const v = props.artwork.likes || 0
+  if (v >= 1000000) return (v / 1000000).toFixed(1).replace(/\.0$/, '') + 'M'
+  if (v >= 1000) return (v / 1000).toFixed(1).replace(/\.0$/, '') + 'K'
+  return String(v)
 })
 const isNew = computed(() => {
   const t = props.artwork.uploadTime
@@ -177,6 +192,33 @@ const handleClick = (artwork) => {
   padding: 6px 10px;
   border-radius: 4px;
   font-size: 12px;
+}
+
+.view-count-badge {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  color: #fff;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  z-index: 5;
+}
+
+.view-icon {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.view-number {
+  font-weight: bold;
+  font-family: 'Courier New', Courier, monospace;
+  color: #ddd;
 }
 
 /* 视频包装器 */

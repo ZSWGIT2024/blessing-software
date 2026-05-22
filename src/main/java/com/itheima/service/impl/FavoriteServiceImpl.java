@@ -8,6 +8,7 @@ import com.itheima.service.FavoriteService;
 import com.itheima.utils.ThreadLocalUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -138,33 +139,50 @@ public class FavoriteServiceImpl implements FavoriteService {
 
     @Override
     @Transactional
-    public Favorite toggleFavorite(Integer mediaId, Integer folderId) {
+    public Favorite toggleFavorite(Integer mediaId, Integer folderId, String mediaSource) {
         Integer userId = getUserId();
+        if (mediaSource == null || mediaSource.isEmpty()) {
+            mediaSource = "user_media";
+        }
 
-        Favorite existing = favoriteMapper.selectByUserAndMedia(userId, mediaId);
+        Favorite existing = favoriteMapper.selectByUserAndMedia(userId, mediaId, mediaSource);
         if (existing != null) {
             favoriteMapper.delete(existing.getId(), userId);
-            favoriteCacheService.evictAllFavoriteCache(userId); // 取消收藏，清除缓存
-            log.info("用户 {} 取消收藏媒体: {}", userId, mediaId);
+            favoriteCacheService.evictAllFavoriteCache(userId);
+            log.info("用户 {} 取消收藏媒体: {} (来源: {})", userId, mediaId, mediaSource);
             return null;
         }
 
-        Favorite favorite = new Favorite();
-        favorite.setUserId(userId);
-        favorite.setMediaId(mediaId);
-        favorite.setFolderId(folderId != null ? folderId : 0);
-        favorite.setCreateTime(LocalDateTime.now());
+        try {
+            Favorite favorite = new Favorite();
+            favorite.setUserId(userId);
+            favorite.setMediaId(mediaId);
+            favorite.setMediaSource(mediaSource);
+            favorite.setFolderId(folderId != null ? folderId : 0);
+            favorite.setCreateTime(LocalDateTime.now());
 
-        favoriteMapper.insert(favorite);
-        favoriteCacheService.evictAllFavoriteCache(userId); // 收藏变更，清除所有收藏缓存
-        log.info("用户 {} 收藏了媒体: {}, 收藏夹: {}", userId, mediaId, folderId);
-        return favorite;
+            favoriteMapper.insert(favorite);
+            favoriteCacheService.evictAllFavoriteCache(userId);
+            log.info("用户 {} 收藏了媒体: {} (来源: {}, 收藏夹: {})", userId, mediaId, mediaSource, folderId);
+            return favorite;
+        } catch (DataIntegrityViolationException e) {
+            Favorite dup = favoriteMapper.selectByUserAndMedia(userId, mediaId, mediaSource);
+            if (dup != null) {
+                favoriteMapper.delete(dup.getId(), userId);
+                favoriteCacheService.evictAllFavoriteCache(userId);
+                log.info("用户 {} 取消收藏媒体（约束回退）: {} (来源: {})", userId, mediaId, mediaSource);
+            }
+            return null;
+        }
     }
 
     @Override
-    public Favorite checkFavorite(Integer mediaId) {
+    public Favorite checkFavorite(Integer mediaId, String mediaSource) {
         Integer userId = getUserId();
-        return favoriteMapper.selectByUserAndMedia(userId, mediaId);
+        if (mediaSource == null || mediaSource.isEmpty()) {
+            mediaSource = "user_media";
+        }
+        return favoriteMapper.selectByUserAndMedia(userId, mediaId, mediaSource);
     }
 
     @Override
@@ -231,10 +249,11 @@ public class FavoriteServiceImpl implements FavoriteService {
             }
         }
 
-        int rows = favoriteMapper.moveToFolder(favoriteId, folderId != null ? folderId : 0);
+        int rows = favoriteMapper.moveToFolder(favoriteId, folderId);
         if (rows == 0) {
             throw new RuntimeException("收藏记录不存在或无权操作");
         }
+        favoriteCacheService.evictAllFavoriteCache(userId);
         log.info("用户 {} 将收藏 {} 移动到收藏夹: {}", userId, favoriteId, folderId);
     }
 
@@ -246,6 +265,7 @@ public class FavoriteServiceImpl implements FavoriteService {
             throw new RuntimeException("收藏记录不存在或无权操作");
         }
         Integer userId = getUserId();
+        favoriteCacheService.evictAllFavoriteCache(userId);
         log.info("用户 {} 将收藏 {} 移出收藏夹", userId, favoriteId);
     }
 
@@ -257,6 +277,7 @@ public class FavoriteServiceImpl implements FavoriteService {
         if (rows == 0) {
             throw new RuntimeException("收藏记录不存在或无权操作");
         }
+        favoriteCacheService.evictAllFavoriteCache(userId);
         log.info("用户 {} 删除了收藏: {}", userId, favoriteId);
     }
 
@@ -278,8 +299,33 @@ public class FavoriteServiceImpl implements FavoriteService {
             }
         }
 
-        favoriteMapper.batchMoveToFolder(ids, folderId != null ? folderId : 0);
+        favoriteMapper.batchMoveToFolder(ids, folderId);
+        favoriteCacheService.evictAllFavoriteCache(userId);
         log.info("用户 {} 批量移动 {} 条收藏到收藏夹: {}", userId, ids.size(), folderId);
+    }
+
+    @Override
+    @Transactional
+    public void batchRemoveFromFolder(List<Integer> ids) {
+        Integer userId = getUserId();
+        if (ids == null || ids.isEmpty()) {
+            throw new RuntimeException("请选择要移出的收藏记录");
+        }
+        favoriteMapper.batchRemoveFromFolder(ids);
+        favoriteCacheService.evictAllFavoriteCache(userId);
+        log.info("用户 {} 批量移出 {} 条收藏", userId, ids.size());
+    }
+
+    @Override
+    @Transactional
+    public void batchDeleteFavorites(List<Integer> ids) {
+        Integer userId = getUserId();
+        if (ids == null || ids.isEmpty()) {
+            throw new RuntimeException("请选择要删除的收藏记录");
+        }
+        favoriteMapper.batchDelete(ids, userId);
+        favoriteCacheService.evictAllFavoriteCache(userId);
+        log.info("用户 {} 批量删除 {} 条收藏", userId, ids.size());
     }
 
     // ==================== Private Helpers ====================

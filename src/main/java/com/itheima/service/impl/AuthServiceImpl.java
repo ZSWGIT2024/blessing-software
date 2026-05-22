@@ -297,28 +297,20 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException("发送过于频繁，请稍后再试");
         }
 
-        // 2. 存储到Redis
+        // 2. 生成本地验证码并立即存入Redis（先于IO操作，确保快速响应用户）
+        String code = String.format("%06d", new Random().nextInt(999999));
         String cacheKey = "code:" + type + ":" + target;
         int expireMinutes = "register".equals(type) || "reset".equals(type) ? 10 : 5;
+        redisTemplate.opsForValue().set(cacheKey, code, expireMinutes, TimeUnit.MINUTES);
 
-        // 3. 发送
+        // 3. 异步发送（不阻塞响应）
         if (isEmailTarget) {
-            // 邮箱：本地生成验证码，通过邮件发送
-            String code = String.format("%06d", new Random().nextInt(999999));
-            if (!emailService.send(target, code, type)) {
-                throw new BusinessException("验证码发送失败");
-            }
-            redisTemplate.opsForValue().set(cacheKey, code, expireMinutes, TimeUnit.MINUTES);
+            emailService.sendAsync(target, code, type);
         } else {
-            // 短信：阿里云API生成验证码并发送
-            String code = smsService.send(target, type);
-            if (code == null) {
-                throw new BusinessException("验证码发送失败");
-            }
-            redisTemplate.opsForValue().set(cacheKey, code, expireMinutes, TimeUnit.MINUTES);
+            smsService.sendAsync(target, code, type);
         }
 
-        log.info("验证码发送成功: target={}, type={}", target, type);
+        log.info("验证码已生成并提交异步发送: target={}, type={}", target, type);
     }
 
     // ==================== 重置密码 ====================

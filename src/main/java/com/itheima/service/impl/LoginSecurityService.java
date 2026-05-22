@@ -1,5 +1,8 @@
 package com.itheima.service.impl;
 
+import com.itheima.mapper.UserMapper;
+import com.itheima.pojo.User;
+import com.itheima.service.UserSettingService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -17,6 +20,8 @@ import java.util.concurrent.TimeUnit;
 public class LoginSecurityService {
 
     private final RedisTemplate<String, Object> redisTemplate;
+    private final UserSettingService userSettingService;
+    private final UserMapper userMapper;
 
     // Redis Key前缀
     private static final String LOGIN_FAIL_PREFIX = "login:fail:";
@@ -170,6 +175,17 @@ public class LoginSecurityService {
         redisTemplate.opsForValue().set(levelKey, String.valueOf(nextLevel), (long)(lockMinutes * RESET_COOLDOWN_FACTOR), TimeUnit.MINUTES);
 
         log.warn("账户已锁定：identifier={}, level={}, duration={}min", identifier, nextLevel, lockMinutes);
+
+        // 同步持久化到DB（UserSetting + user.status）
+        try {
+            boolean isEmail = identifier.contains("@");
+            User user = isEmail ? userMapper.findByEmail(identifier) : userMapper.findByPhone(identifier);
+            if (user != null && !user.isAdmin()) {
+                userSettingService.setBan(null, user.getId(), "登录失败次数过多，系统自动封禁", (int) (lockMinutes / 60));
+            }
+        } catch (Exception e) {
+            log.error("登录失败封禁持久化失败: identifier={}", identifier, e);
+        }
     }
 
     /** 获取当前封禁等级 */

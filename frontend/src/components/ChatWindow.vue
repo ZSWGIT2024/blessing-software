@@ -48,6 +48,7 @@
               <span class="current-bg-label">已设置</span>
             </div>
             <div class="bg-actions">
+              <button class="favorites-btn" @click="showFavManager = true">管理收藏</button>
               <button class="favorites-btn" @click="showFavorites = true">从收藏中选择</button>
               <input type="file" ref="localBgInput" accept="image/*" style="display:none" @change="onPickLocalBg">
               <button class="local-bg-btn" @click="localBgInput.click()">选择本地图片</button>
@@ -73,15 +74,17 @@
       </div>
       <PrivateMessage v-if="showPrivateMessage" :target-user="messageTarget" @close="showPrivateMessage = false" />
 
-      <!-- Favorite Manager (used for background picker and standalone) -->
+      <!-- Favorite Manager (background picker) -->
       <FavoriteManager v-if="showFavorites" :select-mode="true" @close="showFavorites = false"
         @select="onPickFavoriteBg" />
+      <!-- Favorite Manager (management mode) -->
+      <FavoriteManager v-if="showFavManager" :select-mode="false" @close="showFavManager = false" />
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, watch, onMounted } from 'vue'
+import { ref, watch } from 'vue'
 import UserMenu from '../views/UserMenu.vue'
 import EmojiPicker from '../views/EmojiPicker.vue'
 import UserProfile from '../views/UserProfile.vue'
@@ -90,9 +93,6 @@ import SystemMessages from '@/components/SystemMessages.vue'
 import WorldChat from '@/components/WorldChat.vue'
 import GroupChat from '@/components/GroupChat.vue'
 import FavoriteManager from '@/components/FavoriteManager.vue'
-import { useUserInfoStore } from '@/stores/userInfo'
-
-const userInfoStore = useUserInfoStore()
 
 const isCollapsed = ref(true)
 const activeTab = ref('world')
@@ -111,6 +111,7 @@ const showThemePanel = ref(false)
 const bgImage = ref(localStorage.getItem('chat_bg_image') || '')
 const bgOpacity = ref(parseFloat(localStorage.getItem('chat_bg_opacity') || '0.85'))
 const showFavorites = ref(false)
+const showFavManager = ref(false)
 const localBgInput = ref(null)
 
 const presetBackgrounds = [
@@ -238,22 +239,22 @@ const handlePrivateMessage = (user) => { messageTarget.value = user; showPrivate
 /* Theme panel */
 .theme-panel-overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.3); z-index: 2000; display: flex; justify-content: flex-end; }
 .theme-panel {
-  width: 360px; background: white; height: 100%; overflow-y: auto;
-  padding: 20px; box-shadow: -2px 0 10px rgba(0,0,0,0.1);
+  width: 360px; background: rgb(125, 111, 128); height: 100%; overflow-y: auto;
+  padding: 20px; opacity: 0.8; box-shadow: -8px -8px 10px rgba(241, 64, 233, 0.8); transition: opacity 0.3s;
 }
 .theme-panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
 .theme-panel-header h3 { margin: 0; color: #f1177d; }
-.close-btn { background: none; border: none; font-size: 22px; cursor: pointer; color: #999; }
+.close-btn { background: none; border: none; font-size: 28px; cursor: pointer; color: #0ae7dc; }
 .theme-section { margin-bottom: 18px; }
-.theme-section label { display: block; font-size: 13px; color: #555; margin-bottom: 6px; font-weight: 500; }
+.theme-section label { display: block; font-size: 13px; color: #23dfcf; margin-bottom: 6px; font-weight: 500; }
 .theme-section input[type="range"] { width: 100%; }
-.theme-section input[type="text"] { width: 100%; padding: 6px 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px; box-sizing: border-box; }
+.theme-section input[type="text"] { width: 100%; padding: 6px 10px; border: 1px solid #e436b0; border-radius: 6px; font-size: 13px; box-sizing: border-box; }
 
 .bg-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .bg-preset { cursor: pointer; text-align: center; border-radius: 8px; padding: 6px; border: 2px solid transparent; transition: border 0.2s; }
 .bg-preset.active { border-color: #ff69b4; }
 .bg-preset img { width: 60px; height: 40px; object-fit: cover; border-radius: 4px; margin-bottom: 2px; }
-.bg-preset span { font-size: 10px; color: #666; display: block; }
+.bg-preset span { font-size: 13px; color: #df4bad; display: block; }
 .no-bg { width: 60px; height: 40px; background: #f0f0f0; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #999; }
 .current-bg-display { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .current-bg-preview { width: 80px; height: 50px; object-fit: cover; border-radius: 6px; border: 2px solid #ffcce0; }
@@ -263,7 +264,7 @@ const handlePrivateMessage = (user) => { messageTarget.value = user; showPrivate
 .local-bg-btn { padding: 8px 16px; background: #667eea; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; flex: 1; }
 .local-bg-btn:hover { background: #5a6fd6; }
 .scope-options label { font-size: 12px; font-weight: normal; }
-.reset-btn { padding: 6px 16px; background: #f5f5f5; border: 1px solid #ddd; border-radius: 6px; cursor: pointer; font-size: 13px; margin-top: 8px; }
+.reset-btn { padding: 6px 16px; background: #24df88; border: 1px solid #ddd; border-radius: 6px; cursor: pointer; font-size: 13px; margin-top: 8px; }
 
 .user-profile-container {
   position: absolute;

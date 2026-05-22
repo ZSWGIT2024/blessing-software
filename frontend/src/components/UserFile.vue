@@ -487,10 +487,9 @@ const compressImage = async (file, options = {}) => {
 const validateUsernameLocal = (name) => {
   if (!name || name.trim().length < 2) return '用户名不能小于2个字符'
   if (name.length > 18) return '用户名不能超过18个字符'
-  //可以包含更多标点符合的校验规则，如—，@，￥，%，#等
-  // 允许使用中划线、下划线、点号、逗号、感叹号、问号、括号
-  if (!/^[\u4e00-\u9fa5a-zA-Z0-9-_.，！？、@#$%^&*()]+$/g.test(name))
-    return '用户名只能包含中文、字母、数字、中划线、下划线、点号、逗号、感叹号、问号、括号、@#$%^&*等'
+  // 支持中/日/韩/俄/希腊文、字母、数字、Emoji、常用符号
+  if (!/^[一-龥぀-ゟ゠-ヿ가-힯Ѐ-ӿͰ-Ͽa-zA-Z0-9\-_.，！？、@#$%^&*()　-〿À-ɏ\u{2600}-\u{27BF}\u{1F300}-\u{1F9FF}\u{FE00}-\u{FE0F}\u{200D}\u{1F1E6}-\u{1F1FF}]+$/gu.test(name))
+    return '用户名只能包含中/日/韩/俄/希腊文、字母、数字、部分符号和Emoji'
   return null
 }
 

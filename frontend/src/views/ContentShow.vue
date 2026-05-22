@@ -135,9 +135,12 @@
                   <span class="meta-title">作品标题: {{ item.filename }}</span>
                   <span class="meta-size">文件大小: {{ item.fileSize }}</span>
                 </div>
-                <button class="meta-item like-btn" @click.stop="toggleLike(item)" :class="{ 'liked': item.liked }">
+                <!-- <button class="meta-item like-btn" @click.stop="toggleLike(item)" :class="{ 'liked': item.liked }">
                   <i class="iconfont icon-dianzan"></i>点赞数: {{ item.likeCount || 0 }}
                 </button>
+                <button class="meta-item fav-btn" @click.stop="toggleFavorite(item)" :class="{ 'faved': item.faved }">
+                  {{ item.faved ? '⭐' : '☆' }}
+                </button> -->
                 <span v-if="item.userId === userStore.currentUser.id" class="public-hidden">
                   {{ item.isPublic ? '公开' : '私密' }}
                 </span>
@@ -201,9 +204,12 @@
                   <span class="meta-title">作品标题: {{ item.filename }}</span>
                   <span class="meta-size">文件大小: {{ item.fileSize }}</span>
                 </div>
-                <button class="meta-item like-btn" @click.stop="toggleLike(item)" :class="{ 'liked': item.liked }">
+                <!-- <button class="meta-item like-btn" @click.stop="toggleLike(item)" :class="{ 'liked': item.liked }">
                   <i class="iconfont icon-dianzan"></i>点赞数: {{ item.likeCount || 0 }}
                 </button>
+                <button class="meta-item fav-btn" @click.stop="toggleFavorite(item)" :class="{ 'faved': item.faved }">
+                  {{ item.faved ? '⭐' : '☆' }}
+                </button> -->
                 <span v-if="item.userId === userStore.currentUser.id" class="public-hidden">
                   {{ item.isPublic ? '公开' : '私密' }}
                 </span>
@@ -317,6 +323,7 @@ import { useUserInfoStore } from '@/stores/userInfo.js'
 import VideoModal from '../views/VideoModal.vue'
 import LightBox2 from '../views/LightBox2.vue'
 import { ElMessage } from 'element-plus'
+import { toggleFavorite as toggleFavApi } from '@/api/favoriteApi'
 import {
   getAllStatusMediaByUserService,
   toggleLikeService,
@@ -672,8 +679,7 @@ const selectedIndex = computed(() => {
 })
 
 const openLightbox = (item) => {
-  console.log('播放图片:', item)
-
+  
   if (item.status === 'pending' && item.userId !== userStore.currentUser.id) {
     ElMessage.warning('该作品正在审核中，暂时无法查看')
     return
@@ -722,6 +728,19 @@ const toggleLike = async (item) => {
   }
 }
 
+// 收藏/取消收藏
+const toggleFavorite = async (item) => {
+  try {
+    const res = await toggleFavApi({ mediaId: item.id })
+    if (res.code === 0) {
+      item.faved = !item.faved
+      ElMessage.success(item.faved ? '收藏成功' : '已取消收藏')
+    } else {
+      ElMessage.error(res.msg || '操作失败')
+    }
+  } catch (_) { ElMessage.error('操作失败') }
+}
+
 // 格式化工具体方法
 const formatDuration = (seconds) => {
   if (!seconds && seconds !== 0) return '00:00'
@@ -751,7 +770,6 @@ const formatDuration = (seconds) => {
 }
 
 const playVideo = (item) => {
-  console.log('播放视频:', item) // 添加日志查看数据
 
   if (item.status === 'pending' && item.userId !== userStore.currentUser.id) {
     ElMessage.warning('该作品正在审核中，暂时无法查看')
@@ -1710,6 +1728,10 @@ const formatTime = (time) => {
   background: #ff8ebd;
   border-color: #ff8ebd;
 }
+
+.fav-btn { display: flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid #e0e0e0; border-radius: 6px; font-size: 14px; background: white; cursor: pointer; transition: all 0.2s; }
+.fav-btn:hover { background: #fff8e1; border-color: #ffa502; }
+.fav-btn.faved { background: #ffa502; border-color: #ffa502; color: white; }
 
 .public-hidden {
   display: flex;

@@ -25,4 +25,23 @@
         </foreach>
     </update>
 
+    <!-- 批量移出收藏夹 -->
+    <update id="batchRemoveFromFolder">
+        UPDATE favorite SET folder_id = 0
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <!-- 批量删除收藏 -->
+    <delete id="batchDelete">
+        DELETE FROM favorite
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        AND user_id = #{userId}
+    </delete>
+
 </mapper>

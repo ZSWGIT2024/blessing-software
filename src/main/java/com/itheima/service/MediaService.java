@@ -89,4 +89,10 @@ public interface MediaService {
 
     /** 批量提交AI作品（两阶段上传的第二阶段：元数据写入user_media表） */
     List<MediaVO> batchSubmit(Integer userId, SubmitBatchRequest request);
+
+    /** 增加作品浏览数 */
+    void incrementViewCount(Integer mediaId);
+
+    /** 检查用户是否已点赞 */
+    boolean checkLikeStatus(Integer mediaId, Integer userId);
 }

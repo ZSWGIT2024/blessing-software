@@ -31,4 +31,9 @@ public interface MediaLikeMapper {
      */
     @Select("SELECT COUNT(*) FROM media_like WHERE media_id = #{mediaId} AND user_id = #{userId}")
     Integer countByMediaAndUser(@Param("mediaId") Integer mediaId, @Param("userId") Integer userId);
+
+    /** 批量查询点赞状态（替代 N 次 countByMediaAndUser，解决 N+1 问题） */
+    @Select("<script>SELECT media_id FROM media_like WHERE user_id = #{userId} AND media_id IN "
+            + "<foreach collection='mediaIds' item='id' open='(' separator=',' close=')'>#{id}</foreach></script>")
+    java.util.Set<Integer> selectLikedMediaIds(@Param("userId") Integer userId, @Param("mediaIds") java.util.List<Integer> mediaIds);
 }

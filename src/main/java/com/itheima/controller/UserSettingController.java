@@ -1,0 +1,80 @@
+package com.itheima.controller;
+
+import com.itheima.pojo.Result;
+import com.itheima.pojo.UserSetting;
+import com.itheima.service.UserSettingService;
+import com.itheima.utils.ThreadLocalUtil;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/user/setting")
+@RequiredArgsConstructor
+public class UserSettingController {
+
+    private final UserSettingService userSettingService;
+
+    /** 获取当前用户的设置 */
+    @GetMapping
+    public Result<UserSetting> getMySettings() {
+        Integer userId = ThreadLocalUtil.getUserId();
+        return Result.success(userSettingService.getOrCreate(userId));
+    }
+
+    /** 获取其他用户的隐私设置（仅隐私字段） */
+    @GetMapping("/privacy/{userId}")
+    public Result<UserSetting> getUserPrivacy(@PathVariable Integer userId) {
+        return Result.success(userSettingService.getPrivacyForUser(userId));
+    }
+
+    /** 保存隐私设置 */
+    @PutMapping("/privacy")
+    public Result savePrivacy(@RequestBody Map<String, Object> params) {
+        Integer userId = ThreadLocalUtil.getUserId();
+        String profileVisibility = (String) params.get("profileVisibility");
+        String postVisibility = (String) params.get("postVisibility");
+        Boolean allowStrangerMessages = params.get("allowStrangerMessages") != null
+                ? (Boolean) params.get("allowStrangerMessages") : null;
+        return userSettingService.savePrivacy(userId, profileVisibility, postVisibility, allowStrangerMessages);
+    }
+
+    /** 管理员设置禁言 */
+    @PostMapping("/admin/mute/{userId}")
+    public Result setMute(@PathVariable Integer userId, @RequestBody Map<String, Object> params) {
+        Map<String, Object> claims = ThreadLocalUtil.get();
+        Integer adminId = (Integer) claims.get("id");
+        String reason = (String) params.get("reason");
+        Integer durationHours = params.get("durationHours") != null
+                ? ((Number) params.get("durationHours")).intValue() : 24;
+        return userSettingService.setMute(adminId, userId, reason, durationHours);
+    }
+
+    /** 管理员设置封禁 */
+    @PostMapping("/admin/ban/{userId}")
+    public Result setBan(@PathVariable Integer userId, @RequestBody Map<String, Object> params) {
+        Map<String, Object> claims = ThreadLocalUtil.get();
+        Integer adminId = (Integer) claims.get("id");
+        String reason = (String) params.get("reason");
+        Integer durationHours = params.get("durationHours") != null
+                ? ((Number) params.get("durationHours")).intValue() : null;
+        return userSettingService.setBan(adminId, userId, reason, durationHours);
+    }
+
+    /** 管理员解除禁言 */
+    @DeleteMapping("/admin/mute/{userId}")
+    public Result releaseMute(@PathVariable Integer userId) {
+        Map<String, Object> claims = ThreadLocalUtil.get();
+        Integer adminId = (Integer) claims.get("id");
+        return userSettingService.releaseMute(adminId, userId);
+    }
+
+    /** 管理员解除封禁 */
+    @DeleteMapping("/admin/ban/{userId}")
+    public Result releaseBan(@PathVariable Integer userId) {
+        Map<String, Object> claims = ThreadLocalUtil.get();
+        Integer adminId = (Integer) claims.get("id");
+        return userSettingService.releaseBan(adminId, userId);
+    }
+}

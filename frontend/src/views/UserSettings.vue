@@ -37,26 +37,26 @@
         </div>
 
         <!-- 隐私设置 -->
-        <div v-if="activeTab === 'privacy'" class="privacy-settings">
-          <div class="setting-item">
-            <div class="setting-label">公开展示手机号码</div>
-            <div class="setting-value">
-              <label class="switch">
-                <input type="checkbox" v-model="privacySettings.showPhone">
-                <span class="slider round"></span>
-              </label>
-            </div>
-          </div>
-          <div class="setting-item">
-            <div class="setting-label">公开展示邮箱地址</div>
-            <div class="setting-value">
-              <label class="switch">
-                <input type="checkbox" v-model="privacySettings.showEmail">
-                <span class="slider round"></span>
-              </label>
-            </div>
-          </div>
-        </div>
+<!--        <div v-if="activeTab === 'privacy'" class="privacy-settings">-->
+<!--          <div class="setting-item">-->
+<!--            <div class="setting-label">公开展示手机号码</div>-->
+<!--            <div class="setting-value">-->
+<!--              <label class="switch">-->
+<!--                <input type="checkbox" v-model="privacySettings.showPhone">-->
+<!--                <span class="slider round"></span>-->
+<!--              </label>-->
+<!--            </div>-->
+<!--          </div>-->
+<!--          <div class="setting-item">-->
+<!--            <div class="setting-label">公开展示邮箱地址</div>-->
+<!--            <div class="setting-value">-->
+<!--              <label class="switch">-->
+<!--                <input type="checkbox" v-model="privacySettings.showEmail">-->
+<!--                <span class="slider round"></span>-->
+<!--              </label>-->
+<!--            </div>-->
+<!--          </div>-->
+<!--        </div>-->
       </div>
     </div>
 
@@ -93,7 +93,7 @@ const showChangeEmail = ref(false)
 const activeTab = ref('account');
 const tabs = ref([
   { id: 'account', name: '账户设置' },
-  { id: 'privacy', name: '隐私设置' }
+  // { id: 'privacy', name: '隐私设置' }
 ]);
 
 const user = computed(() => ({

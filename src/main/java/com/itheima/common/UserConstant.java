@@ -15,7 +15,7 @@ public class UserConstant {
     // 账号状态
     public static final String STATUS_ACTIVE = "active";
     public static final String STATUS_BANNED = "banned";
-    public static final String STATUS_MUTED = "muted";
+
     //是否在线
     public static final String ONLINE = "online";
     public static final String OFFLINE = "offline";

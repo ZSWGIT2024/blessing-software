@@ -560,6 +560,9 @@ const adminRole = ref(false)//是否管理员
         localStorage.setItem('bio', currentUser.value.bio);
         localStorage.setItem('isOnline', currentUser.value.isOnline);
         localStorage.setItem('level', currentUser.value.level);
+        localStorage.setItem('uploadCount', currentUser.value.uploadCount);
+        localStorage.setItem('likedCount', currentUser.value.likedCount);
+        localStorage.setItem('viewCount', currentUser.value.viewCount);
         localStorage.setItem('loginDays', currentUser.value.loginDays);
         localStorage.setItem('totalLoginDays', currentUser.value.totalLoginDays);
         localStorage.setItem('userType', currentUser.value.userType);
@@ -584,6 +587,9 @@ const adminRole = ref(false)//是否管理员
         localStorage.removeItem('bio');
         localStorage.removeItem('isOnline');
         localStorage.removeItem('level');
+        localStorage.removeItem('uploadCount');
+        localStorage.removeItem('likedCount');
+        localStorage.removeItem('viewCount');
         localStorage.removeItem('loginDays');
         localStorage.removeItem('totalLoginDays');
         localStorage.removeItem('userType');

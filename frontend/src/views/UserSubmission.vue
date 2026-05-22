@@ -340,7 +340,7 @@ const fetchMediaList = async () => {
       mediaList.value = (response.data?.items || []).map(item => ({
         id: item.id,
         title: item.filename,
-        artist: userStore.currentUser.username || '匿名用户',
+        artist: item.username || '匿名用户',
         image: item.filePath || item.url,
         thumbnailPath: item.thumbnailPath,
         year: item.uploadDate?.split('-')[0] || new Date(item.uploadTime).getFullYear().toString(),

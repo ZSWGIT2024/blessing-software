@@ -6,6 +6,7 @@ import com.itheima.common.UserConstant;
 import com.itheima.dto.*;
 import com.itheima.mapper.*;
 import com.itheima.pojo.*;
+import com.itheima.service.AvatarFrameService;
 import com.itheima.service.impl.SensitiveFilterService;
 import com.itheima.service.SocialService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -40,7 +41,7 @@ public class SocialServiceImpl implements SocialService {
 
     private final ChatFileMapper chatFileMapper;
 
-    private final AvatarFrameMapper frameMapper;
+    private final AvatarFrameService avatarFrameServiceImpl;
 
     private final FriendGroupMapper friendGroupMapper;
 
@@ -112,8 +113,7 @@ public class SocialServiceImpl implements SocialService {
             User user = userMapper.findUserById(apply.getApplicantId());
             //获取用户头像框地址
             // 1. 查询用户当前使用的头像框ID
-            Integer frameId = userMapper.selectCurrentFrameId(user.getId());
-            AvatarFrame  frame = frameMapper.selectById(frameId);
+            AvatarFrame  frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
             apply.setApplicantAvatarFrame(frame.getUrl());
         }
 
@@ -132,8 +132,7 @@ public class SocialServiceImpl implements SocialService {
             User user = userMapper.findUserById(apply.getReceiverId());
             //获取用户头像框地址
             // 1. 查询用户当前使用的头像框ID
-            Integer frameId = userMapper.selectCurrentFrameId(user.getId());
-            AvatarFrame  frame = frameMapper.selectById(frameId);
+            AvatarFrame  frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
             apply.setReceiverAvatarFrame(frame.getUrl());
         }
 
@@ -264,8 +263,7 @@ public class SocialServiceImpl implements SocialService {
             User user = userMapper.findUserById(friend.getFriendId());
             //获取用户头像框地址
             // 1. 查询用户当前使用的头像框ID
-            Integer frameId = userMapper.selectCurrentFrameId(user.getId());
-            AvatarFrame  frame = frameMapper.selectById(frameId);
+            AvatarFrame  frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
 
             //判断是否关注该用户
             Follow follow = followMapper.selectByBothIds(userId, friend.getFriendId());
@@ -321,8 +319,7 @@ public class SocialServiceImpl implements SocialService {
             User user = userMapper.findUserById(friend.getFriendId());
             //获取用户头像框地址
             // 1. 查询用户当前使用的头像框ID
-            Integer frameId = userMapper.selectCurrentFrameId(user.getId());
-            AvatarFrame frame = frameMapper.selectById(frameId);
+            AvatarFrame  frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
 
             //获取好友关系信息
             FriendRelation relation = socialMapper.selectFriendRelation(userId, friend.getFriendId());
@@ -378,8 +375,7 @@ public class SocialServiceImpl implements SocialService {
                     User user = userMapper.findUserById(friend.getFriendId());
                     //获取用户头像框地址
                     // 1. 查询用户当前使用的头像框ID
-                    Integer frameId = userMapper.selectCurrentFrameId(user.getId());
-                    AvatarFrame  frame = frameMapper.selectById(frameId);
+                    AvatarFrame  frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
                     friend.setFriendAvatarFrame(frame.getUrl());
                 }
                 FriendGroupDTO dto = convertToDTO(group);
@@ -536,6 +532,9 @@ public class SocialServiceImpl implements SocialService {
             UserSimpleDTO dto = new UserSimpleDTO();
             BeanUtils.copyProperties(user, dto);
 
+            //获取用户头像框
+            AvatarFrame frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
+            dto.setAvatarFrame(frame.getUrl());
             // 设置等级相关
             dto.setNextLevelExp(UserConstant.getNextLevelRequiredExp(user.getLevel()));
 
@@ -597,8 +596,7 @@ public class SocialServiceImpl implements SocialService {
             User user = userMapper.findUserById(follow.getFollowingId());
             //获取用户头像框地址
             // 1. 查询用户当前使用的头像框ID
-            Integer frameId = userMapper.selectCurrentFrameId(user.getId());
-            AvatarFrame  frame = frameMapper.selectById(frameId);
+            AvatarFrame  frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
             //获取follow用户信息
             Follow followData = followMapper.selectByBothIds(userId, follow.getFollowingId());
             //查询与当前用户是否为好友
@@ -639,8 +637,7 @@ public class SocialServiceImpl implements SocialService {
             User user = userMapper.findUserById(follower.getFollowerId());
             //获取用户头像框地址
             // 1. 查询用户当前使用的头像框ID
-            Integer frameId = userMapper.selectCurrentFrameId(user.getId());
-            AvatarFrame frame = frameMapper.selectById(frameId);
+            AvatarFrame  frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
             //获取follow用户信息
             Follow followData = followMapper.selectByBothIds(userId, follower.getFollowerId());
             //查询与当前用户是否为好友
@@ -1073,8 +1070,7 @@ public class SocialServiceImpl implements SocialService {
                 User user = userMapper.findUserById(otherUserId);
                 //获取用户头像框地址
                 // 1. 查询用户当前使用的头像框ID
-                Integer frameId = userMapper.selectCurrentFrameId(user.getId());
-                AvatarFrame  frame = frameMapper.selectById(frameId);
+                AvatarFrame  frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
                 if (user != null) {
                     chat.setRelatedUserId(user.getId());
                     chat.setUsername(user.getUsername());
@@ -1242,10 +1238,8 @@ public class SocialServiceImpl implements SocialService {
 
                 //获取用户头像框地址
                // 1. 查询用户当前使用的头像框ID
-                Integer uploaderFrameId = userMapper.selectCurrentFrameId(user.getId());
-                Integer receiverFrameId = userMapper.selectCurrentFrameId(receiver.getId());
-                AvatarFrame  uploaderFrame = frameMapper.selectById(uploaderFrameId);
-                AvatarFrame  receiverFrame = frameMapper.selectById(receiverFrameId);
+            AvatarFrame  uploaderFrame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
+            AvatarFrame  receiverFrame = avatarFrameServiceImpl.getCurrentFrame(receiver.getId());
                 //获取接收者的信息
                 receiverInfo.setId(receiver.getId());
                 receiverInfo.setUsername(receiver.getUsername());
@@ -1379,8 +1373,9 @@ public class SocialServiceImpl implements SocialService {
             // 清除未读计数缓存
             cacheService.resetUnreadCount(userId, relatedUserId);
 
-            // 清除最近聊天缓存（因为未读数变了）
+            // 清除最近聊天缓存和用户信息缓存（因为未读数变了）
             cacheService.evictRecentChatsCache(userId);
+            cacheService.evictUserInfoCache(userId);
 
             // 可选：同时更新notification表的已读状态（保持数据一致）
             socialMapper.markChatNotificationsAsRead(userId, relatedUserId);
@@ -1483,8 +1478,7 @@ public class SocialServiceImpl implements SocialService {
                 User user = userMapper.findUserById(chat.getRelatedUserId());
                 //获取用户头像框地址
                 // 1. 查询用户当前使用的头像框ID
-                Integer frameId = userMapper.selectCurrentFrameId(user.getId());
-                AvatarFrame  frame = frameMapper.selectById(frameId);
+                AvatarFrame frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
                 //获取最后一条消息内容
                 Map<String, Object> lastMessage = socialMapper.selectLastMessageContent(userId, chat.getRelatedUserId());
                 if (lastMessage != null) {
@@ -1542,7 +1536,7 @@ public class SocialServiceImpl implements SocialService {
             notification.setTitle(title);
             notification.setContent(content);
             notification.setData(objectMapper.writeValueAsString(data));
-            notification.setRelatedId(Integer.parseInt(relatedId.toString()));
+            notification.setRelatedId(relatedId != null ? relatedId.intValue() : null);
             notification.setRelatedType(relatedType);
             notification.setRelatedUserId(relatedUserId);
             notification.setIsRead(false);

@@ -18,7 +18,8 @@
           <div class="profile-gender" title="性别">{{ userInfoStore.currentUser.gender == '男' ? '♂' : '♀' }}</div>
           <div class="level-display" title="等级">Lv{{ userInfoStore.currentUser.level || '1' }}</div>
           <div class="exp-display" title="当前经验">
-            {{ currentExp }}/{{ currentExp > nextLevelExp ? '∞' : nextLevelExp }} ({{ expPercentage > 100 ? '100' : expPercentage }}%)
+            {{ currentExp }}/{{ currentExp > nextLevelExp ? '∞' : nextLevelExp }} ({{ expPercentage > 100 ? '100' :
+            expPercentage }}%)
           </div>
           <div class="exp-bar">
             <div class="exp-progress" :style="{ width: expPercentage + '%' }"></div>
@@ -55,18 +56,21 @@
 
         <div>
           <h3>
-          <span class="vip-type" v-if="userInfoStore.currentUser.vipType == 1 " title="月度VIP">月VIP</span>
-          <span class="vip-type" v-else-if="userInfoStore.currentUser.vipType == 2" title="季度VIP">季VIP</span>
-          <span class="vip-type" v-else-if="userInfoStore.currentUser.vipType == 3" title="年度VIP">年VIP</span>
-          <span class="vip-type" v-else="userInfoStore.currentUser.vipType == 4" title="永久VIP">永久VIP</span>
-          @{{ userInfoStore.currentUser.username || '未命名用户' }}
-          <span class="online-dot" title="在线" v-if="userInfoStore.currentUser.isOnline"></span>
-          <span class="offline-dot" title="离线" v-else></span>
+            <span class="vip-type" v-if="userInfoStore.currentUser.vipType == 1" title="月度VIP">月VIP</span>
+            <span class="vip-type" v-else-if="userInfoStore.currentUser.vipType == 2" title="季度VIP">季VIP</span>
+            <span class="vip-type" v-else-if="userInfoStore.currentUser.vipType == 3" title="年度VIP">年VIP</span>
+            <span class="vip-type" v-else="userInfoStore.currentUser.vipType == 4" title="永久VIP">永久VIP</span>
+            @{{ userInfoStore.currentUser.username || '未命名用户' }}
+            <span class="online-dot" title="在线" v-if="userInfoStore.currentUser.isOnline"></span>
+            <span class="offline-dot" title="离线" v-else></span>
           </h3>
           <p>昵称：
-          <span class="nickname-span" title="昵称">{{ userInfoStore.currentUser.nickname || '未命名昵称' }}</span></p>
+            <span class="nickname-span" title="昵称">{{ userInfoStore.currentUser.nickname || '未命名昵称' }}</span>
+          </p>
           <p>IP属地：
-          <span class="ip-location-span" title="IP属地">{{ userInfoStore.currentUser.registerLocation || userInfoStore.currentUser.lastLoginLocation }}</span></p>
+            <span class="ip-location-span" title="IP属地">{{ cl(userInfoStore.currentUser.lastLoginLocation ||
+              userInfoStore.currentUser.registerLocation) }}</span>
+          </p>
           <button v-if="isCurrentUser" class="edit-btn" @click.prevent="handleEditProfile">编辑资料</button>
           <div class="profile-actions">
             <button v-if="!isCurrentUser" @click="handleFriendAction" :class="friendStatus">
@@ -89,14 +93,6 @@
           <span class="value">{{ userInfoStore.currentUser.birthday?.substring(5, 10) || '未填写' }}</span>
         </div>
         <div class="detail-item">
-          <span class="label">手机号码:</span>
-          <span class="value">{{ userInfoStore.currentUser.phone || '未填写' }}</span>
-        </div>
-        <div class="detail-item">
-          <span class="label">邮箱地址:</span>
-          <span class="value">{{ userInfoStore.currentUser.email || '未填写' }}</span>
-        </div>
-        <div class="detail-item">
           <span class="label">兴趣爱好:</span>
           <span class="value">{{ userInfoStore.currentUser.hobbies || '未填写' }}</span>
         </div>
@@ -113,8 +109,16 @@
           <span class="value">{{ userInfoStore.currentUser.constellation || '未填写' }}</span>
         </div>
         <div class="detail-item">
+          <span class="label">连续登录天数:</span>
+          <span class="value">{{ userInfoStore.currentUser.loginDays || '未填写' }}</span>
+        </div>
+        <div class="detail-item">
           <span class="label">总登录天数:</span>
           <span class="value">{{ userInfoStore.currentUser.totalLoginDays || '未填写' }}</span>
+        </div>
+        <div class="detail-item">
+          <span class="label">注册地:</span>
+          <span class="value">{{ cl(userInfoStore.currentUser.registerLocation) || '未知' }}</span>
         </div>
         <div class="detail-item">
           <span class="label">注册时间:</span>
@@ -131,11 +135,8 @@
 
   <el-form class="userInfo-form" ref="userInfoFormRef" :model="userInfo" :rules="rules" v-if="showUserInfoForm">
     <el-button class="closeForm-btn" type="warning" @click="showUserInfoForm = false">关闭</el-button>
-    <el-form-item label="用户名：" prop="username">
-      <el-input v-model="userInfo.username" placeholder="请输入用户名" />
-    </el-form-item>
     <el-form-item label="用户昵称：" prop="nickname">
-      <el-input v-model="userInfo.nickname" placeholder="请输入用户昵称" />
+      <el-input v-model="userInfo.nickname" placeholder="请输入用户昵称,长度在 2 到 18 个字符" />
     </el-form-item>
     <el-form-item label="性别：" prop="gender">
       <el-select v-model="userInfo.gender" placeholder="请选择性别">
@@ -143,18 +144,8 @@
         <el-option label="女" value="女" />
       </el-select>
     </el-form-item>
-    <el-form-item label="邮箱：" prop="email">
-      <el-input v-model="userInfo.email" placeholder="请输入邮箱" />
-    </el-form-item>
     <el-form-item label="生日：" prop="birthday">
       <el-date-picker v-model="userInfo.birthday" type="date" value-format="YYYY-MM-DD" placeholder="请选择生日" />
-    </el-form-item>
-    <el-form-item label="兴趣爱好：" prop="hobbies">
-      <el-input v-model="userInfo.hobbies" style="width: 340px" :rows="4" type="textarea" placeholder="请输入你的兴趣爱好" />
-    </el-form-item>
-    <el-form-item label="大好物：" prop="favoriteThings">
-      <el-input v-model="userInfo.favoriteThings" style="width: 340px" :rows="5" type="textarea"
-        placeholder="请输入你的最爱❤" />
     </el-form-item>
     <el-form-item label="血型：" prop="bloodType">
       <el-select v-model="userInfo.bloodType" placeholder="请选择血型">
@@ -180,6 +171,13 @@
         <el-option label="双鱼座" value="双鱼座" />
       </el-select>
     </el-form-item>
+    <el-form-item label="兴趣爱好：" prop="hobbies">
+      <el-input v-model="userInfo.hobbies" style="width: 340px" :rows="3" type="textarea" placeholder="请输入你的兴趣爱好" />
+    </el-form-item>
+    <el-form-item label="大好物：" prop="favoriteThings">
+      <el-input v-model="userInfo.favoriteThings" style="width: 340px" :rows="5" type="textarea"
+        placeholder="请输入你的最爱❤" />
+    </el-form-item>
     <el-form-item label="个人签名：" prop="bio">
       <el-input v-model="userInfo.bio" style="width: 340px" :rows="6" type="textarea" placeholder="请输入你的个人签名" />
     </el-form-item>
@@ -197,6 +195,7 @@ import { updateUserInfoService } from '@/api/user.js'
 import { getAllFramesWithStatus, changeAvatarFrame, unlockAvatarFrame } from '@/api/avatarFrame'
 import FrameCategory from '@/views/FrameCategory.vue'
 import { getCurrentFrame } from '@/api/avatarFrame'
+import { toChineseLocation } from '@/utils/locationMap'
 
 
 const userInfoStore = useUserInfoStore()
@@ -249,10 +248,10 @@ const canUnlockFrame = (frame) => {
 const unlockFrame = async (frame) => {
   try {
     if (!canUnlockFrame(frame)) return
-   const res = await unlockAvatarFrame(frame.id)
-   if(res.code === 0){
-    console.log("解锁了新头像框");
-    await loadAllFrames() // 刷新列表
+    const res = await unlockAvatarFrame(frame.id)
+    if (res.code === 0) {
+      console.log("解锁了新头像框");
+      await loadAllFrames() // 刷新列表
     } else {
       console.log("解锁失败");
     }
@@ -389,17 +388,9 @@ const showUserInfoForm = ref(false)
 const userInfoFormRef = ref(null)
 
 const rules = {
-  username: [
-    { required: false, message: '请输入用户名' },
-    { min: 2, max: 18, message: '用户名长度在 2 到 18 个字符', trigger: 'blur' }
-  ],
   nickname: [
     { required: false, message: '请输入用户昵称' },
     { min: 2, max: 18, message: '用户昵称长度在 2 到 18 个字符', trigger: 'blur' }
-  ],
-  email: [
-    { required: false, message: '请输入邮箱' },
-    { type: 'email', message: '请输入正确的邮箱地址', trigger: ['blur', 'change'] }
   ],
   hobbies: [
     { required: false, message: '请输入兴趣爱好' },
@@ -417,6 +408,7 @@ const rules = {
 
 const defaultAvatar = computed(() => userInfoStore.currentUser.avatar)
 
+const cl = (loc) => toChineseLocation(loc)
 const isCurrentUser = computed(() => userInfoStore.currentUser.id === props.userData?.id)
 const friendStatus = computed(() => {
   if (isCurrentUser.value) return ''
@@ -463,17 +455,17 @@ const submitForm = async () => {
   await userInfoFormRef.value.validate()
   //调用接口更新用户信息
   // 示例：检查数据
-console.log('提交的数据:', userInfo.value);
+  console.log('提交的数据:', userInfo.value);
   try {
     // userInfo.value.status = "active"
     let result = await updateUserInfoService(userInfo.value)
     // 示例：检查数据
-console.log('提交的数据:', userInfo.value);
+    console.log('提交的数据:', userInfo.value);
     if (result.code === 0) {
       ElMessage.success(result.msg ? result.msg : '更新成功')
-       //修改pinia中的currentUser
-    userInfoStore.setInfo(userInfo.value)
-    showUserInfoForm.value = false
+      //修改pinia中的currentUser
+      userInfoStore.setInfo(userInfo.value)
+      showUserInfoForm.value = false
     } else {
       ElMessage.error(result.msg ? result.msg : '更新失败')
     }
@@ -525,24 +517,26 @@ const cancelForm = () => {
 }
 
 .profile-header h3 {
-  color:rgb(250, 173, 215);
-  font-family:'Lucida Sans', 'Lucida Sans Regular', 'Lucida Grande', 'Lucida Sans Unicode', Geneva, Verdana, sans-serif;
+  color: rgb(250, 173, 215);
+  font-family: 'Lucida Sans', 'Lucida Sans Regular', 'Lucida Grande', 'Lucida Sans Unicode', Geneva, Verdana, sans-serif;
   font-style: italic;
   font-size: 17px;
   font-weight: bold;
   text-shadow: 2px 2px 4px rgba(43, 230, 52, 0.8);
   user-select: none;
 }
+
 .vip-type {
   font-size: 17px;
   color: #08dbb8;
   margin-right: 10px;
   font-weight: bold;
   font-style: italic;
-  font-family:Verdana, Geneva, Tahoma, sans-serif;
+  font-family: Verdana, Geneva, Tahoma, sans-serif;
   text-shadow: 2px 2px 4px rgba(234, 104, 252, 0.8);
   user-select: none;
 }
+
 p {
   margin: 0 0 10px;
   font-size: 16px;
@@ -559,6 +553,7 @@ p {
   margin: 0 0 10px;
   font-size: 16px;
 }
+
 .ip-location-span {
   color: #07aa3d;
   border-radius: 35%;
@@ -791,14 +786,14 @@ p {
 .userInfo-form {
   position: absolute;
   margin: 40px auto;
-  top: -120px;
+  top: -80px;
   left: 300px;
   background-image: url(../assets/images/editUserInfoBG.jpg);
   border-radius: 20px;
   background-size: cover;
   opacity: 90%;
   width: 550px;
-  height: 850px;
+  height: 800px;
   box-shadow: 0 4px 20px rgba(233, 38, 217, 0.7);
   z-index: 1000;
 
@@ -826,7 +821,7 @@ p {
 .userInfo-form:deep(.el-form-item) {
   display: flex;
   align-items: center;
-  margin-top: 10px;
+  margin-top: 25px;
   margin-left: -15px;
 }
 

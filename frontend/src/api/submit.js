@@ -228,3 +228,13 @@ export const toggleLikeSubmitService = (id, userId) => {
 export const getRecentSubmitService = (userId, limit) => {
   return request.get(`/submit/user/${userId}/recent?limit=${limit}`)
 }
+
+// 增加浏览数
+export const incrementSubmitViewService = (id) => {
+  return request.post(`/submit/${id}/view`)
+}
+
+// 检查点赞状态
+export const checkSubmitLikeStatusService = (id, userId) => {
+  return request.get(`/submit/${id}/like-status`, { params: { userId } })
+}

@@ -1,6 +1,6 @@
 <template>
 
-  <div class="private-message-container" :class="{ 'mobile-mode': isMobile }">
+  <div v-if="visible" class="private-message-container" :class="{ 'mobile-mode': isMobile }">
     <button class="modal-close-btn" @click="closeChat">×</button>
 
     <!-- 联系人列表 -->
@@ -117,6 +117,9 @@
             </div>
             <div v-if="activeContact.isFriend" class="chat-relation">好友</div>
             <div v-else class="chat-relation">陌生人</div>
+            <div v-if="strangerMsgBlocked" class="stranger-blocked-warning" title="对方禁止陌生人私信">
+              ⚠️ {{ strangerMsgBlockedMsg }}
+            </div>
           </div>
 
           <!-- 新增：输入状态提示 -->
@@ -307,6 +310,7 @@
             <button @click="toggleEmojiPicker" ref="emojiButtonRef" class="tool-btn emoji" title="表情">😊</button>
             <button @click="triggerImageUpload" class="tool-btn image" title="图片">🖼️</button>
             <button @click="triggerFileUpload" class="tool-btn file" title="文件">📄</button>
+            <button @click="showFavoritePicker = !showFavoritePicker" class="tool-btn" title="收藏">⭐</button>
 
             <input type="file" ref="imageInput" accept="image/*" style="display: none" @change="handleImageUpload"
               multiple />
@@ -317,6 +321,9 @@
             <EmojiPicker :key="'emoji-picker-' + showEmojiPicker" :visible="showEmojiPicker"
               :targetElement="emojiButtonRef" @select="insertEmoji" @select-pack="sendEmojiPackMessage"
               @close="handleEmojiPickerClose" @update:visible="handleEmojiPickerVisibleChange" />
+          </div>
+          <div class="emoji-picker-wrapper" v-if="showFavoritePicker">
+            <FavoritePicker :visible="showFavoritePicker" @select="sendFavoriteImage" @close="showFavoritePicker = false" />
           </div>
 
           <!-- 文件上传进度 -->
@@ -425,30 +432,24 @@ import { useUserInfoStore } from '@/stores/userInfo'
 import websocketService from '@/utils/websocket'
 import { getCurrentFrame } from '@/api/avatarFrame'
 import * as socialApi from '@/api/socialApi'
+import { getUserPrivacy } from '@/api/userSetting'
 import EmojiPicker from './EmojiPicker.vue'
+import FavoritePicker from '@/components/FavoritePicker.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 // 默认头像
 const defaultAvatar = 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'
 
 const props = defineProps({
-  targetUser: {
-    type: Object,
-    default: null
-  },
-  visible: {
-    type: Boolean,
-    default: false
-  },
-  userData: {
-    type: Object,
-    default: () => ({})
-  },
-  friendId: {
-    type: Number,
-    default: null  // 改为默认 null
-  }
+  targetUser: { type: Object, default: null },
+  visible: { type: Boolean, default: false },
+  userData: { type: Object, default: () => ({}) },
+  friendId: { type: Number, default: null }
 })
+
+// 陌生人私信拦截
+const strangerMsgBlocked = ref(false)
+const strangerMsgBlockedMsg = ref('')
 
 const emits = defineEmits(['contentChanged', 'openLightbox', 'playVideo', 'update:visible', 'close'])
 const userStore = useUserInfoStore()
@@ -463,6 +464,7 @@ const activeContact = ref(null)
 const messages = ref([])
 const newMessage = ref('')
 const showEmojiPicker = ref(false)
+const showFavoritePicker = ref(false)
 const previewImageUrl = ref(null)
 const loadingMessages = ref(false)
 const loadingMoreMessages = ref(false)
@@ -685,15 +687,30 @@ const switchCategory = (categoryId) => {
   }
 }
 
-// 修改 selectContact 方法，添加已读回执
+// 修改 selectContact 方法，添加已读回执和陌生人私信检查
 const selectContact = async (contact) => {
   try {
-     // 在加载聊天历史前先关闭表情选择器
     showEmojiPicker.value = false
-
     activeContact.value = contact
     showContactList.value = false
     hasMoreMessages.value = true
+
+    // 检查陌生人私信权限
+    if (!contact.isFriend && contact.userId) {
+      try {
+        const res = await getUserPrivacy(contact.userId)
+        if (res.code === 0 && res.data?.allowStrangerMessages === false) {
+          strangerMsgBlocked.value = true
+          strangerMsgBlockedMsg.value = '对方已设置拒绝接收陌生人私信，你的消息将无法发送'
+        } else {
+          strangerMsgBlocked.value = false
+          strangerMsgBlockedMsg.value = ''
+        }
+      } catch (_) { strangerMsgBlocked.value = false }
+    } else {
+      strangerMsgBlocked.value = false
+      strangerMsgBlockedMsg.value = ''
+    }
 
     await loadChatHistory(contact.userId)
     markChatAsRead(contact.userId)
@@ -821,8 +838,7 @@ const cancelQuote = () => {
 // 修改原有的 sendTextMessage 函数，添加引用消息处理
 const sendTextMessage = async () => {
   if (!newMessage.value.trim() || !activeContact.value || !currentUserId.value) return
-
-  // 如果组件已经卸载，不执行
+  if (strangerMsgBlocked.value) { ElMessage.warning(strangerMsgBlockedMsg.value); return }
   if (!isComponentMounted.value) return
   const tempId = currentUserId.value + '_' + activeContact.value.userId + '_' + Date.now()
   const messageContent = newMessage.value
@@ -1072,6 +1088,7 @@ const insertEmoji = (emoji) => {
 // 新增：发送表情包图片
 const sendEmojiPackMessage = async (packItem) => {
   if (!activeContact.value || !currentUserId.value) return
+  if (strangerMsgBlocked.value) { ElMessage.warning(strangerMsgBlockedMsg.value); return }
 
   const tempId = currentUserId.value + '_' + activeContact.value.userId + '_' + Date.now()
 
@@ -1130,6 +1147,39 @@ const sendEmojiPackMessage = async (packItem) => {
     if (index !== -1) {
       messages.value[index].status = 'failed'
     }
+  }
+}
+
+const sendFavoriteImage = async (fav) => {
+  if (!activeContact.value || !currentUserId.value) return
+  if (strangerMsgBlocked.value) { ElMessage.warning(strangerMsgBlockedMsg.value); return }
+  const tempId = currentUserId.value + '_' + activeContact.value.userId + '_' + Date.now()
+  const messageData = {
+    receiverId: activeContact.value.userId,
+    content: fav.type === 'video' ? '[收藏视频]' : '[收藏图片]',
+    contentType: fav.type || 'image',
+    chatType: activeContact.value.isFriend ? 'friend' : 'stranger',
+    messageId: tempId,
+    extraData: { type: 'favorite', favId: fav.id, url: fav.url, thumbnail: fav.thumbnail }
+  }
+  const tempMessage = {
+    messageId: tempId, senderId: currentUserId.value,
+    senderName: userStore.currentUser?.nickname, senderUsername: userStore.currentUser?.username,
+    senderAvatar: userStore.currentUser?.avatar,
+    content: fav.url, contentType: fav.type || 'image',
+    createTime: new Date().toISOString(), isRead: false, status: 'sending',
+    fileName: fav.name, fileUrl: fav.url, thumbnailUrl: fav.thumbnail
+  }
+  messages.value.push(tempMessage)
+  await nextTick(); scrollToBottom()
+  const success = await userStore.sendMessage(messageData)
+  if (success) {
+    const idx = messages.value.findIndex(m => m.messageId === tempId)
+    if (idx !== -1) messages.value[idx].status = 'sent'
+    updateContactLastMessage(messageData.content)
+  } else {
+    const idx = messages.value.findIndex(m => m.messageId === tempId)
+    if (idx !== -1) messages.value[idx].status = 'failed'
   }
 }
 
@@ -1204,10 +1254,8 @@ const handleFileUpload = async (event) => {
 }
 
 const uploadSingleFile = async (file, fileType) => {
-  if (!activeContact.value || !currentUserId.value) {
-    ElMessage.error('请先选择聊天对象')
-    return
-  }
+  if (!activeContact.value || !currentUserId.value) { ElMessage.error('请先选择聊天对象'); return }
+  if (strangerMsgBlocked.value) { ElMessage.warning(strangerMsgBlockedMsg.value); return }
 
   const uploadId = 'upload_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9)
   const fileMessageId = currentUserId.value + '_' + activeContact.value.userId + '_' + Date.now()
@@ -2171,10 +2219,8 @@ const handleResize = () => {
   color: #999;
 }
 
-.chat-relation {
-  font-size: 11px;
-  color: #999;
-}
+.chat-relation { font-size: 11px; color: #999; }
+.stranger-blocked-warning { margin-top: 4px; padding: 3px 10px; background: #fff3e0; color: #e65100; font-size: 11px; border-radius: 10px; display: inline-block; }
 
 .chat-actions {
   display: flex;

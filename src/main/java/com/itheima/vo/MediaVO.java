@@ -16,6 +16,7 @@ public class MediaVO {
     // 基础信息
     private Integer id;
     private Integer userId;
+    private String username;
     private String mediaType;// "image"、"video"
     private String mediaTypeCN;      // 中文类型："图片"、"视频"
 
@@ -55,5 +56,5 @@ public class MediaVO {
 
     // 扩展字段（可选）
     private Boolean liked;           // 当前用户是否点赞
-//    private Boolean canEdit;         // 是否有编辑权限
+    private Boolean favorited;       // 当前用户是否收藏
 }

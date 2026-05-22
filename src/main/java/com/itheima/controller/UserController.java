@@ -37,6 +37,7 @@ public class UserController {
     /**
      * 用户注册（支持手机号或邮箱 + 密码 + 验证码）
      */
+    @Log(module = "用户认证", operation = "用户注册", type = LogType.INSERT)
     @PostMapping(value = "/register", produces = "application/json")
     public Result<Map<String, Object>> register(
             @RequestParam("account") String account,
