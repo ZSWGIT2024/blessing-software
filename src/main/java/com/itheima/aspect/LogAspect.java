@@ -62,10 +62,13 @@ public class LogAspect {
         String url = request != null ? request.getRequestURI() : "unknown";
         String method1 = request != null ? request.getMethod() : "unknown";
 
-        // 获取用户信息
+        // 获取用户信息：优先从ThreadLocal（已登录用户），未登录（如login/register）从请求参数提取
         Map<String, Object> claims = ThreadLocalUtil.get();
         Integer userId = claims != null ? (Integer) claims.get("id") : null;
-        String username = claims != null ? (String) claims.get("username") : "anonymous";
+        String username = claims != null ? (String) claims.get("username") : null;
+        if (username == null || username.isEmpty() || "anonymous".equals(username)) {
+            username = extractAccountFromParams(joinPoint);
+        }
 
         // 构建日志对象
         OperationLog operationLog = new OperationLog();
@@ -277,6 +280,35 @@ public class LogAspect {
         }
 
         return result;
+    }
+
+    /**
+     * 从请求参数中提取账号标识（用于未登录场景如login/register的日志记录）
+     */
+    private String extractAccountFromParams(ProceedingJoinPoint joinPoint) {
+        try {
+            Object[] args = joinPoint.getArgs();
+            MethodSignature signature = (MethodSignature) joinPoint.getSignature();
+            String[] paramNames = signature.getParameterNames();
+            if (paramNames == null || args == null) return "unknown";
+            for (int i = 0; i < paramNames.length; i++) {
+                if ("account".equals(paramNames[i]) && args[i] != null) {
+                    String account = args[i].toString();
+                    // 邮箱脱敏
+                    if (account.contains("@")) {
+                        int at = account.indexOf('@');
+                        return account.substring(0, Math.min(3, at)) + "***" + account.substring(at);
+                    }
+                    // 手机号脱敏
+                    if (account.matches("\\d{11}")) {
+                        return account.substring(0, 3) + "****" + account.substring(7);
+                    }
+                    return account;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return "unknown";
     }
 
     /**

@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.regex.Pattern;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -369,9 +370,12 @@ public class UserServiceImpl implements UserService {
             result.put("message", "用户名不能超过18个字符");
             return result;
         }
-        if (!trimmed.matches("^[\\u4e00-\\u9fa5a-zA-Z0-9\\-_.，！？、@#$%^&*()]+$")) {
+        Pattern usernamePattern = Pattern.compile(
+            "^[\\u4e00-\\u9fa5\\u3040-\\u309F\\u30A0-\\u30FF\\uAC00-\\uD7AF\\u0400-\\u04FF\\u0370-\\u03FFa-zA-Z0-9\\u2600-\\u27BF\\x{1F300}-\\x{1F9FF}\\uFE00-\\uFE0F\\u200D\\x{1F1E6}-\\x{1F1FF}\\-_.，！？、@#$%^&*()\\u3000-\\u303F\\u00C0-\\u024F]+$"
+        );
+        if (!usernamePattern.matcher(trimmed).matches()) {
             result.put("available", false);
-            result.put("message", "用户名只能包含中文、字母、数字及常见标点符号");
+            result.put("message", "用户名只能包含中/日/韩/俄/希腊文、字母、数字、常见符号及Emoji");
             return result;
         }
 

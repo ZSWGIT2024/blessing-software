@@ -1227,12 +1227,22 @@ const handleChatVisibleChange = (val) => {
   showChatModal.value = val
   if (!val) {
     activeChat.value = null
+    refreshAfterChat()
   }
 }
 
 const closeChat = () => {
   showChatModal.value = false
   activeChat.value = null
+  refreshAfterChat()
+}
+
+// 关闭聊天后刷新未读数和最近聊天列表
+const refreshAfterChat = () => {
+  socialApi.getUnreadCount().then(res => {
+    if (res.code === 0) unreadCount.value = res.data ?? 0
+  })
+  loadRecentChats()
 }
 
 const formatTime = (time) => {
@@ -1273,12 +1283,12 @@ onMounted(() => {
   loadBlacklist()
   document.addEventListener('click', handleClickOutside)
 
-  // 定时刷新未读消息
+  // 定时刷新未读消息（30秒轮询作为兜底）
   setInterval(() => {
     socialApi.getUnreadCount().then(res => {
       unreadCount.value = res.data
     })
-  }, 100000)
+  }, 30000)
 })
 
 onUnmounted(() => {

@@ -8,13 +8,15 @@ export const deleteFolder = (id) => request.delete(`/favorite/folder/${id}`)
 
 // Favorites
 export const toggleFavorite = (data) => request.post('/favorite/toggle', data)
-export const checkFavorite = (mediaId) => request.get('/favorite/check', { params: { mediaId } })
+export const checkFavorite = (mediaId, mediaSource) => request.get('/favorite/check', { params: { mediaId, mediaSource } })
 export const getFavorites = (params) => request.get('/favorite/list', { params })
 export const getFavoriteMediaIds = () => request.get('/favorite/media-ids')
 export const moveFavorite = (id, data) => request.put(`/favorite/${id}/move`, data)
 export const removeFromFolder = (id) => request.put(`/favorite/${id}/remove-folder`)
 export const deleteFavorite = (id) => request.delete(`/favorite/${id}`)
 export const batchMoveFavorites = (data) => request.post('/favorite/batch-move', data)
+export const batchRemoveFromFolder = (ids) => request.post('/favorite/batch-remove-folder', { ids })
+export const batchDeleteFavorites = (ids) => request.post('/favorite/batch-delete', { ids })
 
 // Media favorite toggle (via submit controller)
 export const toggleMediaFavorite = (id, userId) => request.post(`/submit/favorite/${id}`, { userId })

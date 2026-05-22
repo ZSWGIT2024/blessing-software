@@ -270,25 +270,10 @@ public interface UserMapper {
     @Select("SELECT " +
             "SUM(follow_count) as total_follows, " +
             "SUM(follower_count) as total_followers, " +
-            "SUM(liked_count) as total_likes_received, " +
-            "SUM(comment_count) as total_comments, " +
-            "SUM(favorite_count) as total_favorites " +
+            "SUM(liked_count) as total_likes_received " +
             "FROM user " +
             "WHERE status = 'active'")
     Map<String, Object> getUserBehaviorStats();
-
-
-    /**
-     * 增加用户评论数
-     */
-    @Update("UPDATE user SET comment_count = comment_count + 1 WHERE id = #{userId}")
-    int incrementCommentCount(@Param("userId") Integer userId);
-
-    /**
-     * 减少用户评论数
-     */
-    @Update("UPDATE user SET comment_count = comment_count - 1 WHERE id = #{userId}")
-    int decrementCommentCount(@Param("userId") Integer userId);
 
     /**
      * 增加用户获赞数

@@ -22,9 +22,9 @@ public interface FavoriteService {
 
     // ==================== Favorite Operations ====================
 
-    Favorite toggleFavorite(Integer mediaId, Integer folderId);
+    Favorite toggleFavorite(Integer mediaId, Integer folderId, String mediaSource);
 
-    Favorite checkFavorite(Integer mediaId);
+    Favorite checkFavorite(Integer mediaId, String mediaSource);
 
     PageBean<Favorite> listFavorites(Integer folderId, Integer pageNum, Integer pageSize);
 
@@ -37,4 +37,8 @@ public interface FavoriteService {
     void deleteFavorite(Integer favoriteId);
 
     void batchMoveToFolder(List<Integer> ids, Integer folderId);
+
+    void batchRemoveFromFolder(List<Integer> ids);
+
+    void batchDeleteFavorites(List<Integer> ids);
 }

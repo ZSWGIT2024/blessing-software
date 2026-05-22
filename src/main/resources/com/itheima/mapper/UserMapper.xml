@@ -70,7 +70,7 @@
     </select>
     <select id="selectByIds" resultType="com.itheima.pojo.User">
         SELECT * FROM user WHERE id IN
-        <foreach collection="ids" item="id" index="index" open="(" close=")" separator="," >#{id}</foreach>
+        <foreach collection="userIds" item="id" index="index" open="(" close=")" separator="," >#{id}</foreach>
     </select>
 
     <select id="selectCurrentFrameId" resultType="Integer">

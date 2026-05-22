@@ -176,20 +176,20 @@ public class EmojiController {
     /**
      * 取消收藏
      */
-    @DeleteMapping("/favorites/{favoriteId}")
-    public Result removeFavorite(@PathVariable("favoriteId") Long favoriteId) {
+    @DeleteMapping("/favorites/{itemId}")
+    public Result removeFavorite(@PathVariable("itemId") Long itemId) {
         Integer userId = getCurrentUserId();
-        emojiService.removeFavorite(userId, favoriteId);
+        emojiService.removeFavorite(userId, itemId);
         return Result.success("取消收藏成功");
     }
 
     /**
      * 根据emoji名称取消收藏
      */
-    @DeleteMapping("/favorites/emoji/{emojiName}")
-    public Result removeFavoriteByEmoji(@PathVariable("emojiName") String emojiName) {
+    @DeleteMapping("/favorites/emoji/{emojiId}")
+    public Result removeFavoriteByEmoji(@PathVariable("emojiId") Long emojiId) {
         Integer userId = getCurrentUserId();
-        emojiService.removeFavoriteByEmoji(userId, emojiName);
+        emojiService.removeFavoriteByEmoji(userId, emojiId);
         return Result.success("取消收藏成功");
     }
 

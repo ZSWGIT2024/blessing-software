@@ -1,6 +1,8 @@
 package com.itheima.controller;
 
 
+import com.itheima.annotation.Log;
+import com.itheima.annotation.LogType;
 import com.itheima.dto.MediaQueryDTO;
 import com.itheima.dto.MediaUpdateDTO;
 import com.itheima.dto.MediaUploadDTO;
@@ -41,6 +43,7 @@ public class SubmitMediaController {
      * 批量提交已上传的媒体文件（两阶段：上传到OSS后，通过此接口将元数据写入DB）
      * POST /api/submit/batch
      */
+    @Log(module = "投稿管理", operation = "批量提交媒体文件", type = LogType.UPLOAD)
     @PostMapping("/batch")
     public Result<List<MediaVO>> batchSubmit(@RequestBody SubmitBatchRequest request,
                                               HttpServletRequest httpRequest) {
@@ -61,6 +64,7 @@ public class SubmitMediaController {
     /**
      * 批量上传媒体文件
      */
+    @Log(module = "投稿管理", operation = "批量上传媒体文件", type = LogType.UPLOAD)
     @PostMapping("/batch-upload")
     public Result<List<MediaVO>> batchUpload(@Valid @ModelAttribute MediaUploadDTO dto,
                                              HttpServletRequest request) {
@@ -252,8 +256,35 @@ public class SubmitMediaController {
             Integer folderId = body.get("folderId") != null
                     ? ((Number) body.get("folderId")).intValue() : null;
 
-            com.itheima.pojo.Favorite favorite = favoriteService.toggleFavorite(mediaId, folderId);
+            com.itheima.pojo.Favorite favorite = favoriteService.toggleFavorite(mediaId, folderId, "submit_media");
             return Result.success(favorite);
+        } catch (RuntimeException e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    /**
+     * 增加浏览数
+     */
+    @PostMapping("/{id}/view")
+    public Result<Void> incrementViewCount(@PathVariable("id") Integer id) {
+        try {
+            submitMediaService.incrementViewCount(id);
+            return Result.success();
+        } catch (RuntimeException e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    /**
+     * 检查点赞状态
+     */
+    @GetMapping("/{id}/like-status")
+    public Result<java.util.Map<String, Boolean>> checkLikeStatus(@PathVariable("id") Integer id,
+                                                                   @RequestParam("userId") Integer userId) {
+        try {
+            boolean liked = submitMediaService.checkLikeStatus(id, userId);
+            return Result.success(java.util.Map.of("liked", liked));
         } catch (RuntimeException e) {
             return Result.error(e.getMessage());
         }

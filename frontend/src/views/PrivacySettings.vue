@@ -33,26 +33,52 @@
         </div>
       </div>
 
-      <button class="save-button" @click="saveSettings">保存设置</button>
+      <button class="save-button" @click="saveSettings" :disabled="loading">{{ loading ? '保存中...' : '保存设置' }}</button>
     </div>
   </div>
 </template>
 
-<script>
-export default {
-  data() {
-    return {
-      privacy: {
-        profileVisibility: 'public',
-        postVisibility: 'public',
-        allowStrangerMessages: true
-      }
+<script setup>
+import { ref, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { getMySettings, savePrivacy } from '@/api/userSetting'
+
+const privacy = ref({
+  profileVisibility: 'public',
+  postVisibility: 'public',
+  allowStrangerMessages: true
+})
+
+const loading = ref(false)
+
+onMounted(async () => {
+  try {
+    const res = await getMySettings()
+    if (res.code === 0 && res.data) {
+      privacy.value.profileVisibility = res.data.profileVisibility || 'public'
+      privacy.value.postVisibility = res.data.postVisibility || 'public'
+      privacy.value.allowStrangerMessages = res.data.allowStrangerMessages !== false
     }
-  },
-  methods: {
-    saveSettings() {
-      alert('个性设置已保存！')
+  } catch (_) {}
+})
+
+const saveSettings = async () => {
+  loading.value = true
+  try {
+    const res = await savePrivacy({
+      profileVisibility: privacy.value.profileVisibility,
+      postVisibility: privacy.value.postVisibility,
+      allowStrangerMessages: privacy.value.allowStrangerMessages
+    })
+    if (res.code === 0) {
+      ElMessage.success('个性设置已保存！')
+    } else {
+      ElMessage.error(res.msg || '保存失败')
     }
+  } catch (_) {
+    ElMessage.error('保存失败')
+  } finally {
+    loading.value = false
   }
 }
 </script>

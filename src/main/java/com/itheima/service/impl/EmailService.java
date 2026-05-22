@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 
@@ -27,7 +28,18 @@ public class EmailService {
     private String username;
 
     /**
-     * 发送邮箱验证码
+     * 异步发送邮箱验证码（不阻塞主线程）
+     * @param email 邮箱地址
+     * @param code  验证码
+     * @param type  类型：login/register/reset
+     */
+    @Async
+    public void sendAsync(String email, String code, String type) {
+        send(email, code, type);
+    }
+
+    /**
+     * 发送邮箱验证码（同步，仅在异步发送失败时回退使用）
      * @param email 邮箱地址
      * @param code  验证码
      * @param type  类型：login/register/reset

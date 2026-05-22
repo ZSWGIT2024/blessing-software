@@ -538,13 +538,13 @@ const addToFavorites = async (item) => {
 // 取消收藏
 const removeFromFavorites = async (item) => {
   try {
-    if (item.type === 'emoji') {
-      await emojiApi.removeFavoriteByEmojiName(item.emojiName || item.name)
+    if (item.type === 1 || item.type === 'emoji') {
+      await emojiApi.removeFavoriteById(item.id)
     } else {
-      await emojiApi.removeFavorite(item.favoriteId || item.id)
+      await emojiApi.removeFavorite(item.packItemId || item.id)
     }
     
-    if (item.type === 'emoji') {
+    if (item.type === 1 || item.type === 'emoji') {
       favoriteEmojis.value = favoriteEmojis.value.filter(e => e.id !== item.id)
     } else {
       favoritePackItems.value = favoritePackItems.value.filter(e => e.id !== item.id)
@@ -583,6 +583,7 @@ const loadPackItems = async (packId) => {
   loading.value.packItems = true
   try {
     const response = await emojiApi.getEmojiPackItems(packId)
+    console.log("表情包详情:",response.data);
     // 注入 type 和 isFavorite 字段
     packItems.value = (response.data || []).map(item => ({
       ...item, type: 'pack', isFavorite: item.isFavorite || false
@@ -615,8 +616,6 @@ const selectEmoji = (emoji) => {
     code: emoji.code || emoji.emojiCode,
     name: emoji.name || emoji.emojiName,
   }
-  console.log('emojiData',emojiData);
-  
   previewEmoji.value = emojiData
   recordUsage('emoji', emojiData)
   emit('select', emojiData.code) // 只传递Emoji字符
@@ -626,7 +625,7 @@ const selectEmoji = (emoji) => {
 const selectPackItem = (item) => {
   const packData = {
     type: 'pack',
-    id: item.id,
+    id:item.packItemId || item.id,
     imageUrl: item.imageUrl,
     description: item.description
   }

@@ -232,3 +232,13 @@ export const toggleLikeService = (id, userId) => {
 export const getRecentMediaService = (userId, limit) => {
   return request.get(`/media/user/${userId}/recent?limit=${limit}`)
 }
+
+// 增加浏览数
+export const incrementMediaViewService = (id) => {
+  return request.post(`/media/${id}/view`)
+}
+
+// 检查点赞状态
+export const checkMediaLikeStatusService = (id, userId) => {
+  return request.get(`/media/${id}/like-status`, { params: { userId } })
+}

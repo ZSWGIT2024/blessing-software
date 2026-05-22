@@ -151,6 +151,8 @@ public class MessageStatusService {
 
             // 2. 更新缓存
             cacheService.resetUnreadCount(userId, friendId);
+            cacheService.evictRecentChatsCache(userId);
+            cacheService.evictUserInfoCache(userId);
 
             // 3. 批量更新消息状态
             // 这里可以添加批量更新逻辑

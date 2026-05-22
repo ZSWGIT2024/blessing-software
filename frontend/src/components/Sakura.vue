@@ -297,146 +297,69 @@ const videos = reactive([
   },
   {
     src: new URL('@/assets/videos/sakura3.mp4', import.meta.url).href,
-    icon: 'cloud',
+    icon: 'star',
     volume: 0.5,
-    title: '云'
+    title: '路人女主的养成方法'
   },
   {
     src: new URL('@/assets/videos/sakura4.mp4', import.meta.url).href,
     icon: 'rain',
     volume: 0.5,
-    title: '雨'
+    title: '路人女主的养成方法'
   },
   {
     src: new URL('@/assets/videos/sakura5.mp4', import.meta.url).href,
     icon: 'snow',
     volume: 0.5,
-    title: '雪'
+    title: '路人女主的养成方法'
   },
   {
     src: new URL('@/assets/videos/sakura6.mp4', import.meta.url).href,
-    icon: 'fire',
+    icon: 'cloud',
     volume: 0.5,
-    title: '火'
+    title: '路人女主的养成方法'
   },
   {
     src: new URL('@/assets/videos/sakura7.mp4', import.meta.url).href,
     icon: 'water',
     volume: 0.5,
-    title: '水'
+    title: '路人女主的养成方法'
   },
   {
     src: new URL('@/assets/videos/sakura8.mp4', import.meta.url).href,
-    icon: 'diamond',
+    icon: 'fire',
     volume: 0.5,
-    title: '钻石'
-  },
-  {
-    src: new URL('@/assets/videos/sakura9.mp4', import.meta.url).href,
-    icon: 'crown',
-    volume: 0.5,
-    title: ' crown'
-  },
-  {
-    src: new URL('@/assets/videos/sakura10.mp4', import.meta.url).href,
-    icon: 'star',
-    volume: 0.5,
-    title: 'star'
-  },
-  {
-    src: new URL('@/assets/videos/sakura11.mp4', import.meta.url).href,
-    icon: 'heart',
-    volume: 0.5,
-    title: 'heart'
-  },
-  {
-    src: new URL('@/assets/videos/sakura12.mp4', import.meta.url).href,
-    icon: 'medal',
-    volume: 0.5,
-    title: 'medal'
+    title: '加藤惠——睡衣'
   },
   {
     src: new URL('@/assets/videos/sakura13.mp4', import.meta.url).href,
-    icon: 'trophy',
+    icon: 'princess',
     volume: 0.5,
-    title: '宝石'
+    title: '加藤惠'
   },
   {
     src: new URL('@/assets/videos/sakura14.mp4', import.meta.url).href,
-    icon: 'zombie',
+    icon: 'medal',
     volume: 0.5,
-
-  },
-  {
-    src: new URL('@/assets/videos/sakura15.mp4', import.meta.url).href,
-    icon: 'skull',
-    volume: 0.5,
-    title: '宝石'
+    title: '路人女主的养成方法'
   },
   {
     src: new URL('@/assets/videos/sakura16.mp4', import.meta.url).href,
-    icon: 'ghost',
-    volume: 0.5
-  },
-  {
-    src: new URL('@/assets/videos/sakura17.mp4', import.meta.url).href,
-    icon: 'alien',
-    volume: 0.5
-  },
-  {
-    src: new URL('@/assets/videos/sakura18.mp4', import.meta.url).href,
-    icon: 'tree',
-    volume: 0.5
+    icon: 'crown',
+    volume: 0.5,
+    title: '路人女主的养成方法'
   },
   {
     src: new URL('@/assets/videos/sakura19.mp4', import.meta.url).href,
-    icon: 'earth',
-    volume: 0.5
+    icon: 'trophy',
+    volume: 0.5,
+    title: '加藤惠'
   },
   {
     src: new URL('@/assets/videos/sakura20.mp4', import.meta.url).href,
-    icon: 'air',
-    volume: 0.5
-  },
-  {
-    src: new URL('@/assets/videos/sakura21.mp4', import.meta.url).href,
-    icon: 'leaf',
-    volume: 0.5
-  },
-  {
-    src: new URL('@/assets/videos/sakura22.mp4', import.meta.url).href,
-    icon: 'star',
-    volume: 0.5
-  },
-  {
-    src: new URL('@/assets/videos/sakura23.mp4', import.meta.url).href,
-    icon: 'devil',
-    volume: 0.5
-  },
-  {
-    src: new URL('@/assets/videos/sakura24.mp4', import.meta.url).href,
-    icon: 'dragon',
-    volume: 0.5
-  },
-  {
-    src: new URL('@/assets/videos/sakura25.mp4', import.meta.url).href,
-    icon: 'unicorn',
-    volume: 0.5
-  },
-  {
-    src: new URL('@/assets/videos/sakura26.mp4', import.meta.url).href,
-    icon: 'bomb',
-    volume: 0.5
-  },
-  {
-    src: new URL('@/assets/videos/sakura27.mp4', import.meta.url).href,
-    icon: 'coin',
-    volume: 0.5
-  },
-  {
-    src: new URL('@/assets/videos/sakura28.mp4', import.meta.url).href,
-    icon: 'gem',
-    volume: 0.5
+    icon: 'heart',
+    volume: 0.5,
+    title: '加藤惠——黑色连衣裙'
   }
 ])
 
@@ -451,26 +374,6 @@ const songs = reactive([
     title: 'M♭',
     artist: '安野希世乃',
     src: new URL('@/assets/music/安野希世乃 - M♭.flac', import.meta.url).href
-  },
-  {
-    title: 'I still believe ~ため息~ (我始终相信 ~叹息~)',
-    artist: '滴草由実',
-    src: new URL('@/assets/music/滴草由実 - I still believe ~ため息~ (我始终相信 ~叹息~).mp3', import.meta.url).href
-  },
-  {
-    title: '分飞',
-    artist: '徐怀钰',
-    src: new URL('@/assets/music/徐怀钰 - 分飞.mp3', import.meta.url).href
-  },
-  {
-    title: 'そんなゆめをみたの~lonely dreaming girl~',
-    artist: 'たま',
-    src: new URL('@/assets/music/たま - そんなゆめをみたの~lonely dreaming girl~.mp3', import.meta.url).href
-  },
-  {
-    title: '終わりの世界から (始于终焉世界)',
-    artist: 'やなぎなぎ',
-    src: new URL('@/assets/music/やなぎなぎ - 終わりの世界から (始于终焉世界).mp3', import.meta.url).href
   },
   {
     title: 'ETERNAL♭ (永恒))',
@@ -757,7 +660,7 @@ onUnmounted(() => {
 
 .media-controls:hover {
   transition: width 3s ease;
-  width: 1400px;
+  width: 800px;
 }
 
 /* 媒体播放器背景 */

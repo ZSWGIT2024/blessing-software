@@ -29,6 +29,8 @@ public class UserSimpleDTO {
     private String bloodType;
     private String constellation;
     private Integer coinBalance;
+    private String lastLoginLocation;
+    private Integer loginDays;
     private Integer totalLoginDays;
 
 

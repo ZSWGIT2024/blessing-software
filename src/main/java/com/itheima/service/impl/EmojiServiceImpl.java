@@ -928,13 +928,13 @@ public class EmojiServiceImpl implements EmojiService {
 
     @Override
     @Transactional
-    public void removeFavorite(Integer userId, Long favoriteId) {
-        emojiMapper.deleteFavorite(userId, favoriteId);
+    public void removeFavorite(Integer userId, Long itemId) {
+        emojiMapper.deleteFavorite(userId, itemId);
     }
 
     @Override
-    public void removeFavoriteByEmoji(Integer userId, String emojiName) {
-        emojiMapper.deleteFavoriteByEmoji(userId, emojiName);
+    public void removeFavoriteByEmoji(Integer userId, Long emojiId) {
+        emojiMapper.deleteFavoriteByEmoji(userId, emojiId);
     }
 
     @Override
@@ -956,18 +956,7 @@ public class EmojiServiceImpl implements EmojiService {
         }).collect(Collectors.toList());
 
         // 获取最近使用的表情包
-        List<Map<String, Object>> recentPackItems = emojiMapper.selectRecentPackItems(userId, limit);
-        List<RecentEmojiDTO> packItems = recentPackItems.stream().map(r -> {
-            RecentEmojiDTO dto = new RecentEmojiDTO();
-            dto.setId(((Number) r.get("id")).longValue());
-            dto.setType(2);
-            dto.setPackItemId(((Number) r.get("pack_item_id")).longValue());
-            dto.setImageUrl((String) r.get("image_url"));
-            dto.setDescription((String) r.get("description"));
-            dto.setUseCount((Integer) r.get("use_count"));
-            dto.setLastUseTime(r.get("last_use_time") != null ? r.get("last_use_time").toString() : null);
-            return dto;
-        }).collect(Collectors.toList());
+        List<RecentEmojiDTO> packItems = emojiMapper.selectRecentPackItems(userId, limit);
 
         result.put("emojis", emojiItems);
         result.put("packs", packItems);

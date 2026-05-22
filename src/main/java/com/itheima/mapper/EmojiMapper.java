@@ -1,6 +1,7 @@
 // EmojiMapper.java
 package com.itheima.mapper;
 
+import com.itheima.dto.RecentEmojiDTO;
 import com.itheima.pojo.EmojiPack;
 import com.itheima.pojo.EmojiPackItem;
 import com.itheima.pojo.UserEmojiFavorite;
@@ -67,14 +68,12 @@ public interface EmojiMapper {
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insertFavorite(UserEmojiFavorite favorite);
 
-    @Delete("DELETE FROM user_emoji_favorite WHERE user_id = #{userId} AND pack_item_id = #{favoriteId}")
-    int deleteFavorite(@Param("userId") Integer userId, @Param("favoriteId") Long favoriteId);
+    @Delete("DELETE FROM user_emoji_favorite WHERE user_id = #{userId} AND pack_item_id = #{itemId}")
+    int deleteFavorite(@Param("userId") Integer userId, @Param("itemId") Long itemId);
 
-    @Delete("DELETE FROM user_emoji_favorite WHERE user_id = #{userId} AND emoji_name = #{emojiName}")
-    int deleteFavoriteByEmoji(@Param("userId") Integer userId, @Param("emojiName") String emojiName);
+    @Delete("DELETE FROM user_emoji_favorite WHERE user_id = #{userId} AND id = #{emojiId}")
+    int deleteFavoriteByEmoji(@Param("userId") Integer userId, @Param("emojiId") Long emojiId);
 
-    @Delete("DELETE FROM user_emoji_favorite WHERE user_id = #{userId} AND pack_item_id = #{packItemId}")
-    int deleteFavoriteByPackItem(@Param("userId") Integer userId, @Param("packItemId") Long packItemId);
 
     @Select("SELECT * FROM user_emoji_favorite WHERE user_id = #{userId} AND favorite_type = 1 " +
             "ORDER BY create_time DESC LIMIT #{offset}, #{limit}")
@@ -113,8 +112,8 @@ public interface EmojiMapper {
             "LEFT JOIN emoji_pack_item i ON r.pack_item_id = i.id " +
             "WHERE r.user_id = #{userId} AND r.use_type = 2 " +
             "ORDER BY r.use_count DESC, r.last_use_time DESC LIMIT #{limit}")
-    List<Map<String, Object>> selectRecentPackItems(@Param("userId") Integer userId,
-                                                    @Param("limit") int limit);
+    List<RecentEmojiDTO> selectRecentPackItems(@Param("userId") Integer userId,
+                                               @Param("limit") int limit);
 
     // 插入新的emoji使用记录
     @Insert("INSERT INTO user_recent_emoji (user_id, emoji_code, emoji_name, pack_item_id, use_type, use_count, last_use_time) " +

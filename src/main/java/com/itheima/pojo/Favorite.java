@@ -11,8 +11,10 @@ public class Favorite {
     private Integer id;
     private Integer userId;
     private Integer mediaId;
+    private String mediaSource;
     private Integer folderId;
     private String folderName;
+    private String imageUrl;
     private String tags;
     private String remark;
     private Boolean isPrivate;

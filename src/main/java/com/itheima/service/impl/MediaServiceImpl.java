@@ -7,6 +7,7 @@ import com.itheima.dto.MediaUpdateDTO;
 import com.itheima.dto.MediaUploadDTO;
 import com.itheima.dto.SubmitBatchRequest;
 import com.itheima.exception.BusinessException;
+import com.itheima.mapper.FavoriteMapper;
 import com.itheima.mapper.MediaLikeMapper;
 import com.itheima.mapper.MediaMapper;
 import com.itheima.mapper.UserDailyUploadMapper;
@@ -48,6 +49,7 @@ public class MediaServiceImpl implements MediaService {
     private final MediaProperties mediaProperties;
     private final MediaMapper mediaMapper;
     private final MediaLikeMapper mediaLikeMapper;
+    private final FavoriteMapper favoriteMapper;
     private final UserMapper userMapper;
     private final DailyUploadService dailyUploadService;
     private final AliOssUtil aliOssUtil;
@@ -204,22 +206,29 @@ public class MediaServiceImpl implements MediaService {
         // 4. 查询数据列表
         List<UserMedia> mediaList = mediaMapper.selectByCondition(queryDTO);
 
-        // 5. 转换为VO列表，并设置点赞状态
+        // 5. 批量查询点赞和收藏状态（1次SQL替代N次）
+        java.util.Set<Integer> likedIds = java.util.Collections.emptySet();
+        java.util.Set<Integer> favoritedIds = java.util.Collections.emptySet();
+        if (queryDTO.getUserId() != null && !mediaList.isEmpty()) {
+            java.util.List<Integer> ids = mediaList.stream().map(UserMedia::getId).collect(Collectors.toList());
+            likedIds = mediaLikeMapper.selectLikedMediaIds(queryDTO.getUserId(), ids);
+            favoritedIds = favoriteMapper.selectFavoritedMediaIds(queryDTO.getUserId(), "user_media", ids);
+        }
+        final java.util.Set<Integer> finalLikedIds = likedIds;
+        final java.util.Set<Integer> finalFavoritedIds = favoritedIds;
+
+        // 6. 转换为VO列表
         List<MediaVO> voList = mediaList.stream()
                 .map(media -> {
                     MediaVO vo = MediaConverter.toVO(media);
-
-                    // 检查当前用户是否已点赞
-                    if (queryDTO.getUserId() != null) {
-                        Integer likeCount = mediaLikeMapper.countByMediaAndUser(media.getId(), queryDTO.getUserId());
-                        vo.setLiked(likeCount > 0);
-                    }
-
+                    vo.setUsername(userMapper.findUserById(media.getUserId()).getUsername());
+                    vo.setLiked(finalLikedIds.contains(media.getId()));
+                    vo.setFavorited(finalFavoritedIds.contains(media.getId()));
                     return vo;
                 })
                 .collect(Collectors.toList());
 
-        // 6. 创建PageBean
+        // 7. 创建PageBean
         PageBean<MediaVO> pageBean = new PageBean<>();
         pageBean.setTotal(total);
         pageBean.setPageNum(queryDTO.getPageNum());
@@ -268,30 +277,36 @@ public class MediaServiceImpl implements MediaService {
         // 5. 查询数据列表
         List<UserMedia> mediaList = mediaMapper.selectByUserAndStatus(queryDTO);
 
-        // 5. 转换为VO列表，并设置点赞状态
+        // 5. 批量查询点赞和收藏状态（1次SQL替代N次）
+        java.util.Set<Integer> likedIds = java.util.Collections.emptySet();
+        java.util.Set<Integer> favoritedIds = java.util.Collections.emptySet();
+        if (queryDTO.getUserId() != null && !mediaList.isEmpty()) {
+            java.util.List<Integer> ids = mediaList.stream().map(UserMedia::getId).collect(Collectors.toList());
+            likedIds = mediaLikeMapper.selectLikedMediaIds(queryDTO.getUserId(), ids);
+            favoritedIds = favoriteMapper.selectFavoritedMediaIds(queryDTO.getUserId(), "user_media", ids);
+        }
+        final java.util.Set<Integer> finalLikedIds2 = likedIds;
+        final java.util.Set<Integer> finalFavoritedIds2 = favoritedIds;
+
+        // 6. 转换为VO列表
         List<MediaVO> voList = mediaList.stream()
                 .map(media -> {
                     MediaVO vo = MediaConverter.toVO(media);
-
-                    // 检查当前用户是否已点赞
-                    if (queryDTO.getUserId() != null) {
-                        Integer likeCount = mediaLikeMapper.countByMediaAndUser(
-                                media.getId(), queryDTO.getUserId());
-                        vo.setLiked(likeCount > 0);
-                    }
-
+                    vo.setUsername(userMapper.findUserById(media.getUserId()).getUsername());
+                    vo.setLiked(finalLikedIds2.contains(media.getId()));
+                    vo.setFavorited(finalFavoritedIds2.contains(media.getId()));
                     return vo;
                 })
                 .collect(Collectors.toList());
 
-        // 6. 创建PageBean
+        // 7. 创建PageBean
         PageBean<MediaVO> pageBean = new PageBean<>();
         pageBean.setTotal(total);
         pageBean.setPageNum(queryDTO.getPageNum());
         pageBean.setPageSize(queryDTO.getPageSize());
         pageBean.setItems(voList);
 
-        // 7. 写缓存（仅首页，防穿透）
+        // 8. 写缓存（仅首页，防穿透）
         if (queryDTO.getPageNum() == 1) {
             String cacheKey = mediaCacheService.mediaListKey(
                     queryDTO.getUserId(), queryDTO.getStatus(), queryDTO.getMediaType(), 1, queryDTO.getPageSize());
@@ -338,30 +353,36 @@ public class MediaServiceImpl implements MediaService {
         // 5. 查询数据列表（不筛选状态）
         List<UserMedia> mediaList = mediaMapper.selectAllStatusByUser(queryDTO);
 
-        // 5. 转换为VO列表，并设置点赞状态
+        // 5. 批量查询点赞和收藏状态（1次SQL替代N次）
+        java.util.Set<Integer> likedIds = java.util.Collections.emptySet();
+        java.util.Set<Integer> favoritedIds = java.util.Collections.emptySet();
+        if (queryDTO.getUserId() != null && !mediaList.isEmpty()) {
+            java.util.List<Integer> ids = mediaList.stream().map(UserMedia::getId).collect(Collectors.toList());
+            likedIds = mediaLikeMapper.selectLikedMediaIds(queryDTO.getUserId(), ids);
+            favoritedIds = favoriteMapper.selectFavoritedMediaIds(queryDTO.getUserId(), "user_media", ids);
+        }
+        final java.util.Set<Integer> finalLikedIds = likedIds;
+        final java.util.Set<Integer> finalFavoritedIds = favoritedIds;
+
+        // 6. 转换为VO列表
         List<MediaVO> voList = mediaList.stream()
                 .map(media -> {
                     MediaVO vo = MediaConverter.toVO(media);
-
-                    // 检查当前用户是否已点赞
-                    if (queryDTO.getUserId() != null) {
-                        Integer likeCount = mediaLikeMapper.countByMediaAndUser(
-                                media.getId(), queryDTO.getUserId());
-                        vo.setLiked(likeCount > 0);
-                    }
-
+                    vo.setUsername(userMapper.findUserById(media.getUserId()).getUsername());
+                    vo.setLiked(finalLikedIds.contains(media.getId()));
+                    vo.setFavorited(finalFavoritedIds.contains(media.getId()));
                     return vo;
                 })
                 .collect(Collectors.toList());
 
-        // 6. 创建PageBean
+        // 7. 创建PageBean
         PageBean<MediaVO> pageBean = new PageBean<>();
         pageBean.setTotal(total);
         pageBean.setPageNum(queryDTO.getPageNum());
         pageBean.setPageSize(queryDTO.getPageSize());
         pageBean.setItems(voList);
 
-        // 7. 写缓存（首页，防穿透）
+        // 8. 写缓存（首页，防穿透）
         if (queryDTO.getPageNum() == 1) {
             String cacheKey = mediaCacheService.mediaListKey(
                     queryDTO.getUserId(), "all", queryDTO.getMediaType(), 1, queryDTO.getPageSize());
@@ -405,6 +426,7 @@ public class MediaServiceImpl implements MediaService {
 
         // 5. 转换为VO
         MediaVO vo = MediaConverter.toVO(media);
+        vo.setUsername(userMapper.findUserById(media.getUserId()).getUsername());
         vo.setLiked(liked);
 
         // 6. 写缓存
@@ -1157,6 +1179,16 @@ public class MediaServiceImpl implements MediaService {
                 Integer.parseInt(dimensions[0]),
                 Integer.parseInt(dimensions[1])
         };
+    }
+
+    @Override
+    public void incrementViewCount(Integer mediaId) {
+        mediaMapper.incrementViewCount(mediaId);
+    }
+
+    @Override
+    public boolean checkLikeStatus(Integer mediaId, Integer userId) {
+        return mediaLikeMapper.countByMediaAndUser(mediaId, userId) > 0;
     }
 
     @Override

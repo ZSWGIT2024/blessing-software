@@ -200,12 +200,12 @@
             <div class="info-item">
               <label>注册地：</label>
               <span :class="`status-badge status-${currentUser.status}`">
-                {{ currentUser.registerLocation || '未绑定' }}
+                {{ cl(currentUser.registerLocation) || '未绑定' }}
               </span>
             </div>
             <div class="info-item">
               <label>最后登录地：</label>
-              <span>{{ currentUser.lastLoginLocation || '未登录' }}</span>
+              <span>{{ cl(currentUser.lastLoginLocation) || '未登录' }}</span>
             </div>
             <div class="info-item">
               <label>注册源：</label>
@@ -267,6 +267,9 @@ import {
   updateUserCoinsService,
   updateUserLevelService
 } from '@/api/adminUser'
+import { toChineseLocation } from '@/utils/locationMap'
+
+const cl = (loc) => toChineseLocation(loc)
 
 // 响应式数据
 const userList = ref([]) // 用户列表数据

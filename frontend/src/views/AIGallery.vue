@@ -415,7 +415,7 @@ const fetchMediaList = async () => {
       mediaList.value = (response.data?.items || []).map(item => ({
         id: item.id,
         title: item.filename,
-        artist: userStore.currentUser.username || 'AI创作者',
+        artist: item.username || 'AI创作者',
         image: item.filePath || item.url,
         thumbnailPath: item.thumbnailPath,
         year: item.uploadDate?.split('-')[0] || new Date(item.uploadTime).getFullYear().toString(),

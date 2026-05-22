@@ -80,6 +80,11 @@
         @update:visible="showEmoji = $event" />
     </div>
 
+    <!-- Favorite picker -->
+    <div class="emoji-picker-wrapper" v-if="showFavoritePicker">
+      <FavoritePicker :visible="showFavoritePicker" @select="sendFavoriteImage" @close="showFavoritePicker = false" />
+    </div>
+
     <!-- Upload progress -->
     <div v-if="uploadingFiles.length > 0" class="upload-progress">
       <div v-for="f in uploadingFiles" :key="f.id" class="upload-item">
@@ -102,6 +107,7 @@
       <button @click="showEmoji = !showEmoji" ref="emojiRef" class="tool-btn" title="表情">&#x1F60A;</button>
       <button @click="triggerImage" class="tool-btn" title="图片">🖼️</button>
       <button @click="triggerFile" class="tool-btn" title="文件">&#x1F4C4;</button>
+      <button @click="showFavoritePicker = !showFavoritePicker" class="tool-btn" title="收藏">⭐</button>
       <input type="file" ref="imageInput" accept="image/*" style="display:none" @change="onImageChange" multiple>
       <input type="file" ref="fileInput" style="display:none" @change="onFileChange" multiple>
 
@@ -134,6 +140,7 @@ import { useUserInfoStore } from '@/stores/userInfo'
 import websocketService from '@/utils/websocket'
 import * as worldChatApi from '@/api/worldChatApi'
 import EmojiPicker from '@/views/EmojiPicker.vue'
+import FavoritePicker from '@/components/FavoritePicker.vue'
 import UserDetail from '@/views/UserDetail.vue'
 
 const userInfoStore = useUserInfoStore()
@@ -150,6 +157,9 @@ const unreadBelow = ref(0)
 // Emoji
 const showEmoji = ref(false)
 const emojiRef = ref(null)
+
+// Favorite
+const showFavoritePicker = ref(false)
 
 // File upload
 const imageInput = ref(null)
@@ -286,6 +296,31 @@ const sendEmojiPack = async (packItem) => {
     const res = await worldChatApi.sendWorldMessage({
       content: '[表情包]', contentType: 'image', messageId: msgId,
       extraData: { type: 'emoji_pack', imageUrl: packItem.imageUrl, packItemId: packItem.id }
+    })
+    const idx = userInfoStore.worldMessages.findIndex(m => m.messageId === msgId)
+    if (idx !== -1) userInfoStore.worldMessages[idx].status = res.code === 0 ? 'sent' : 'failed'
+  } catch (e) {
+    const idx = userInfoStore.worldMessages.findIndex(m => m.messageId === msgId)
+    if (idx !== -1) userInfoStore.worldMessages[idx].status = 'failed'
+  }
+}
+
+// ============ Favorite send ============
+const sendFavoriteImage = async (fav) => {
+  const cid = currentUserId.value
+  const msgId = cid + '_world_' + Date.now()
+  const content = fav.type === 'video' ? '[收藏视频]' : '[收藏图片]'
+  userInfoStore.worldMessages.push({
+    messageId: msgId, senderId: cid, senderName: currentUser.value?.username,
+    senderAvatar: currentUser.value?.avatar, content,
+    contentType: fav.type || 'image', status: 'sending', createTime: new Date().toISOString(),
+    fileUrl: fav.url, thumbnailUrl: fav.thumbnail
+  })
+  await nextTick(); scrollToBottom()
+  try {
+    const res = await worldChatApi.sendWorldMessage({
+      content, contentType: fav.type || 'image', messageId: msgId,
+      extraData: { type: 'favorite', favId: fav.id, url: fav.url, thumbnail: fav.thumbnail }
     })
     const idx = userInfoStore.worldMessages.findIndex(m => m.messageId === msgId)
     if (idx !== -1) userInfoStore.worldMessages[idx].status = res.code === 0 ? 'sent' : 'failed'

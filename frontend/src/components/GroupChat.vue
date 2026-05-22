@@ -156,6 +156,7 @@
           <button @click="toggleEmojiPicker" ref="emojiBtnRef" class="tool-btn" title="表情">&#x1F60A;</button>
           <button @click="triggerImageUpload" class="tool-btn" title="图片">🖼️</button>
           <button @click="triggerFileUpload" class="tool-btn" title="文件">&#x1F4C4;</button>
+          <button @click="showFavoritePicker = !showFavoritePicker" class="tool-btn" title="收藏">⭐</button>
           <input type="file" ref="imageInput" accept="image/*" style="display: none" @change="handleImageUpload"
             multiple>
           <input type="file" ref="fileInput" style="display: none" @change="handleFileUpload" multiple>
@@ -165,6 +166,9 @@
           <EmojiPicker :key="'emoji-picker-' + showEmojiPicker" :visible="showEmojiPicker" :targetElement="emojiBtnRef"
             @select="insertEmoji" @select-pack="sendEmojiPackMessage" @close="showEmojiPicker = false"
             @update:visible="showEmojiPicker = $event" />
+        </div>
+        <div class="emoji-picker-wrapper" v-if="showFavoritePicker">
+          <FavoritePicker :visible="showFavoritePicker" @select="sendFavoriteImage" @close="showFavoritePicker = false" />
         </div>
 
         <!-- Upload progress -->
@@ -236,6 +240,7 @@
       <div class="menu-item" @click="quoteMsg">引用</div>
       <div v-if="msgMenuTarget?.senderId === currentUserId && canWithdrawMsg && msgMenuTarget.status !== 'withdrawn'"
         class="menu-item danger" @click="withdrawMsg">撤回</div>
+        <div v-if="msgMenuTarget?.contentType !== 'text' && msgMenuTarget?.status !== 'withdrawn'" class="menu-item" @click="downloadFile(msgMenuTarget)">下载</div>
     </div>
 
     <!-- Mute Duration Dialog -->
@@ -297,6 +302,7 @@ import GroupMemberList from '@/components/GroupMemberList.vue'
 import GroupSettings from '@/components/GroupSettings.vue'
 import CreateGroupDialog from '@/components/CreateGroupDialog.vue'
 import EmojiPicker from '@/views/EmojiPicker.vue'
+import FavoritePicker from '@/components/FavoritePicker.vue'
 import UserDetail from '@/views/UserDetail.vue'
 
 const props = defineProps({
@@ -339,6 +345,7 @@ const unreadBelow = ref(0)
 
 // Emoji & file upload
 const showEmojiPicker = ref(false)
+const showFavoritePicker = ref(false)
 const emojiBtnRef = ref(null)
 const imageInput = ref(null)
 const fileInput = ref(null)
@@ -635,6 +642,38 @@ const sendEmojiPackMessage = async (packItem) => {
     const idx = msgs.findIndex(m => m.messageId === messageId)
     if (idx !== -1) msgs[idx].status = 'failed'
     ElMessage.error('表情包发送失败')
+  }
+}
+
+// ==================== Favorite send ====================
+const sendFavoriteImage = async (fav) => {
+  if (!currentGroup.value) return
+  const groupId = currentGroup.value.groupId
+  const messageId = currentUserId.value + '_' + groupId + '_' + Date.now()
+  const content = fav.type === 'video' ? '[收藏视频]' : '[收藏图片]'
+  const tempMsg = {
+    messageId, groupId, senderId: currentUserId.value,
+    senderName: userInfoStore.currentUser?.username || '我',
+    senderAvatar: currentUserAvatar.value, content,
+    contentType: fav.type || 'image', status: 'sending',
+    createTime: new Date().toISOString(),
+    fileUrl: fav.url, thumbnailUrl: fav.thumbnail
+  }
+  roomStore.groupMessages[groupId] = roomStore.groupMessages[groupId] || []
+  roomStore.groupMessages[groupId].push(tempMsg)
+  await nextTick(); scrollToBottom()
+  try {
+    const res = await groupChatApi.sendGroupMessage(groupId, {
+      content, contentType: fav.type || 'image', messageId,
+      extraData: { type: 'favorite', favId: fav.id, url: fav.url, thumbnail: fav.thumbnail }
+    })
+    const msgs = roomStore.groupMessages[groupId]
+    const idx = msgs.findIndex(m => m.messageId === messageId)
+    if (idx !== -1) msgs[idx].status = res.code === 0 ? 'sent' : 'failed'
+  } catch (e) {
+    const msgs = roomStore.groupMessages[groupId]
+    const idx = msgs.findIndex(m => m.messageId === messageId)
+    if (idx !== -1) msgs[idx].status = 'failed'
   }
 }
 

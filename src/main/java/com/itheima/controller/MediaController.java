@@ -1,5 +1,7 @@
 package com.itheima.controller;
 
+import com.itheima.annotation.Log;
+import com.itheima.annotation.LogType;
 import com.itheima.dto.MediaQueryDTO;
 import com.itheima.dto.MediaUpdateDTO;
 import com.itheima.dto.MediaUploadDTO;
@@ -34,6 +36,7 @@ public class MediaController {
      * 批量提交AI作品（两阶段上传的第二阶段：元数据写入user_media表）
      * POST /api/media/batch
      */
+    @Log(module = "AI作品管理", operation = "批量提交AI作品", type = LogType.UPLOAD)
     @PostMapping("/batch")
     public Result<List<MediaVO>> batchSubmit(@RequestBody SubmitBatchRequest request,
                                               HttpServletRequest httpRequest) {
@@ -52,6 +55,7 @@ public class MediaController {
     /**
      * 批量上传媒体文件
      */
+    @Log(module = "AI作品管理", operation = "批量上传AI作品文件", type = LogType.UPLOAD)
     @PostMapping("/batch-upload")
     public Result<List<MediaVO>> batchUpload(@Valid @ModelAttribute MediaUploadDTO dto,
                                              HttpServletRequest request) {
@@ -241,6 +245,33 @@ public class MediaController {
         try {
             boolean success = mediaService.toggleLike(id, userId);
             return success ? Result.success() : Result.error("操作失败");
+        } catch (RuntimeException e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    /**
+     * 增加浏览数
+     */
+    @PostMapping("/{id}/view")
+    public Result<Void> incrementViewCount(@PathVariable("id") Integer id) {
+        try {
+            mediaService.incrementViewCount(id);
+            return Result.success();
+        } catch (RuntimeException e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    /**
+     * 检查点赞状态
+     */
+    @GetMapping("/{id}/like-status")
+    public Result<java.util.Map<String, Boolean>> checkLikeStatus(@PathVariable("id") Integer id,
+                                                                   @RequestParam("userId") Integer userId) {
+        try {
+            boolean liked = mediaService.checkLikeStatus(id, userId);
+            return Result.success(java.util.Map.of("liked", liked));
         } catch (RuntimeException e) {
             return Result.error(e.getMessage());
         }

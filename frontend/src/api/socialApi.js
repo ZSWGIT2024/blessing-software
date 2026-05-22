@@ -186,7 +186,10 @@ export const getRecentChats = () => {
 // 获取聊天历史
 //使用params对象（推荐）
 export const getChatHistory = (relatedUserId, params) => {
-    return request.get(`/social/chats/history/${relatedUserId}`, { 
+    if (relatedUserId == null || relatedUserId === 'undefined') {
+        return Promise.resolve({ code: 0, data: [] })
+    }
+    return request.get(`/social/chats/history/${relatedUserId}`, {
             params: {
                 lastMessageId: params.lastMessageId || null,
                 pageSize: params.pageSize || 20
@@ -196,6 +199,9 @@ export const getChatHistory = (relatedUserId, params) => {
 
 //删除聊天记录
 export const deleteChatHistory = (friendId) => {
+  if (friendId == null || friendId === 'undefined') {
+      return Promise.resolve({ code: 0, data: null })
+  }
   return request.delete(`/social/chats/history/${friendId}`)
 }
 

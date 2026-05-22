@@ -38,28 +38,41 @@ public interface FavoriteMapper {
 
     // ==================== Favorite Methods ====================
 
-    @Insert("INSERT INTO favorite (user_id, media_id, folder_id, create_time) " +
-            "VALUES (#{userId}, #{mediaId}, #{folderId}, #{createTime})")
+    @Insert("INSERT INTO favorite (user_id, media_id, media_source, folder_id, create_time) " +
+            "VALUES (#{userId}, #{mediaId}, #{mediaSource}, #{folderId}, #{createTime})")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(Favorite favorite);
 
     @Delete("DELETE FROM favorite WHERE id = #{id} AND user_id = #{userId}")
     int delete(@Param("id") Integer id, @Param("userId") Integer userId);
 
-    @Select("SELECT * FROM favorite WHERE user_id = #{userId} AND media_id = #{mediaId}")
-    Favorite selectByUserAndMedia(@Param("userId") Integer userId, @Param("mediaId") Integer mediaId);
+    @Select("SELECT * FROM favorite WHERE user_id = #{userId} AND media_id = #{mediaId} AND media_source = #{mediaSource}")
+    Favorite selectByUserAndMedia(@Param("userId") Integer userId, @Param("mediaId") Integer mediaId,
+                                  @Param("mediaSource") String mediaSource);
 
     @Select("SELECT media_id FROM favorite WHERE user_id = #{userId}")
     List<Integer> selectUserFavoriteMediaIds(@Param("userId") Integer userId);
 
-    @Delete("DELETE FROM favorite WHERE media_id = #{mediaId} AND user_id = #{userId}")
-    int deleteByMediaId(@Param("mediaId") Integer mediaId, @Param("userId") Integer userId);
+    @Select("<script>SELECT media_id FROM favorite WHERE user_id = #{userId} AND media_source = #{mediaSource} AND media_id IN " +
+            "<foreach item='id' collection='ids' open='(' separator=',' close=')'>#{id}</foreach></script>")
+    java.util.Set<Integer> selectFavoritedMediaIds(@Param("userId") Integer userId, @Param("mediaSource") String mediaSource,
+                                                    @Param("ids") List<Integer> ids);
 
-    @Select("SELECT f.id, f.user_id, f.media_id, f.folder_id, f.folder_name, f.tags, f.remark, f.is_private, f.create_time, f.update_time, " +
-            "um.file_path as mediaFilePath, um.thumbnail_path as mediaThumbPath, " +
-            "um.filename as mediaFilename, um.media_type as mediaType " +
+    @Delete("DELETE FROM favorite WHERE media_id = #{mediaId} AND media_source = #{mediaSource} AND user_id = #{userId}")
+    int deleteByMediaId(@Param("mediaId") Integer mediaId, @Param("mediaSource") String mediaSource,
+                        @Param("userId") Integer userId);
+
+    // 联表查询使用 COALESCE 同时兼容 user_media 和 submit_media
+    String JOIN_MEDIA_SQL = "SELECT f.id, f.user_id, f.media_id, f.media_source, f.folder_id, f.folder_name, f.tags, f.remark, f.is_private, f.create_time, f.update_time, " +
+            "COALESCE(um.file_path, sm.file_path) as mediaFilePath, " +
+            "COALESCE(um.thumbnail_path, sm.thumbnail_path) as mediaThumbPath, " +
+            "COALESCE(um.filename, sm.filename) as mediaFilename, " +
+            "COALESCE(um.media_type, sm.media_type) as mediaType " +
             "FROM favorite f " +
-            "LEFT JOIN user_media um ON f.media_id = um.id " +
+            "LEFT JOIN user_media um ON f.media_id = um.id AND f.media_source = 'user_media' " +
+            "LEFT JOIN submit_media sm ON f.media_id = sm.id AND f.media_source = 'submit_media' ";
+
+    @Select(JOIN_MEDIA_SQL +
             "WHERE f.folder_id = #{folderId} AND f.user_id = #{userId} " +
             "ORDER BY f.create_time DESC LIMIT #{limit} OFFSET #{offset}")
     List<Favorite> selectByFolder(@Param("folderId") Integer folderId,
@@ -67,23 +80,15 @@ public interface FavoriteMapper {
                                   @Param("offset") Integer offset,
                                   @Param("limit") Integer limit);
 
-    @Select("SELECT f.id, f.user_id, f.media_id, f.folder_id, f.folder_name, f.tags, f.remark, f.is_private, f.create_time, f.update_time, " +
-            "um.file_path as mediaFilePath, um.thumbnail_path as mediaThumbPath, " +
-            "um.filename as mediaFilename, um.media_type as mediaType " +
-            "FROM favorite f " +
-            "LEFT JOIN user_media um ON f.media_id = um.id " +
+    @Select(JOIN_MEDIA_SQL +
             "WHERE f.folder_id = #{folderId} " +
             "ORDER BY f.create_time DESC LIMIT #{limit} OFFSET #{offset}")
     List<Favorite> selectByFolderPublic(@Param("folderId") Integer folderId,
                                         @Param("offset") Integer offset,
                                         @Param("limit") Integer limit);
 
-    @Select("SELECT f.id, f.user_id, f.media_id, f.folder_id, f.folder_name, f.tags, f.remark, f.is_private, f.create_time, f.update_time, " +
-            "um.file_path as mediaFilePath, um.thumbnail_path as mediaThumbPath, " +
-            "um.filename as mediaFilename, um.media_type as mediaType " +
-            "FROM favorite f " +
-            "LEFT JOIN user_media um ON f.media_id = um.id " +
-            "WHERE f.user_id = #{userId} " +
+    @Select(JOIN_MEDIA_SQL +
+            "WHERE f.user_id = #{userId} AND f.folder_id = 0 " +
             "ORDER BY f.create_time DESC LIMIT #{limit} OFFSET #{offset}")
     List<Favorite> selectByUser(@Param("userId") Integer userId,
                                 @Param("offset") Integer offset,
@@ -103,6 +108,12 @@ public interface FavoriteMapper {
 
     /** 批量移动收藏到指定收藏夹，通过 XML 实现 */
     int batchMoveToFolder(@Param("ids") List<Integer> ids, @Param("folderId") Integer folderId);
+
+    /** 批量移出收藏夹，通过 XML 实现 */
+    int batchRemoveFromFolder(@Param("ids") List<Integer> ids);
+
+    /** 批量删除收藏，通过 XML 实现 */
+    int batchDelete(@Param("ids") List<Integer> ids, @Param("userId") Integer userId);
 
     @Update("UPDATE favorite SET folder_id = 0 WHERE folder_id = #{folderId}")
     int clearFolderByFolderId(@Param("folderId") Integer folderId);

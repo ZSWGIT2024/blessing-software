@@ -55,7 +55,7 @@ public class User {
     private Integer userType = UserConstant.USER_TYPE_NORMAL;
 
 
-    @Pattern(regexp = "^(active|banned|muted)$")
+    @Pattern(regexp = "^(active|banned)$")
     private String status = UserConstant.STATUS_ACTIVE;
 
     // === 等级经验相关 ===
@@ -81,22 +81,10 @@ public class User {
     private Integer coinBalance = 0;           // 积分/金币余额
 
     @Min(0)
-    private Integer contribution = 0;          // 贡献值
-
-    @Min(0)
     private Integer uploadCount = 0;           // 上传作品数量
 
     @Min(0)
     private Integer likedCount = 0;            // 获赞数量
-
-    @Min(0)
-    private Integer favoriteCount = 0;         // 收藏数量
-
-    @Min(0)
-    private Integer commentCount = 0;          // 评论数量
-
-    @Min(0)
-    private Integer viewCount = 0;             // 作品被浏览总数
 
     @Min(0)
     private Integer followCount = 0;           // 关注数
@@ -128,7 +116,6 @@ public class User {
     private String registerSource;             // 注册来源：web, app, wechat等
     private Long tokenVersion;                 // Token版本号（用于强制登出）
     private Integer loginFailCount;            // 登录失败次数
-    private LocalDateTime lockedUntil;         // 锁定截止时间
 
     // === 时间戳 ===
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")

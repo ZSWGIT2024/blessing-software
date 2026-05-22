@@ -3,8 +3,11 @@
     <!-- Stats -->
     <div class="stats-row">
       <div class="stat-card" v-for="s in stats" :key="s.key"
-        :class="{ active: filterStatus === s.key }" @click="filterStatus = filterStatus === s.key ? '' : s.key">
-        <div class="stat-num">{{ s.count }}</div>
+        :class="{ active: filterStatus === s.key, 'has-items': s.count > 0 }" @click="filterStatus = filterStatus === s.key ? '' : s.key">
+        <div class="stat-num">
+          {{ s.count }}
+          <span v-if="s.key === 'pending' && s.count > 0" class="new-badge">新</span>
+        </div>
         <div class="stat-label">{{ s.label }}</div>
       </div>
     </div>
@@ -162,11 +165,15 @@ onMounted(() => { load(); loadStats() })
 
 <style scoped>
 .stats-row { display: flex; gap: 12px; margin-bottom: 16px; }
-.stat-card { flex: 1; background: white; border-radius: 10px; padding: 14px; text-align: center; cursor: pointer; border: 2px solid transparent; transition: all 0.3s; }
+.stat-card { flex: 1; background: white; border-radius: 10px; padding: 14px; text-align: center; cursor: pointer; border: 2px solid transparent; transition: all 0.3s; position: relative; }
 .stat-card:hover { border-color: #ff69b4; }
 .stat-card.active { border-color: #ff69b4; background: #fff0f5; }
-.stat-num { font-size: 28px; font-weight: bold; color: #ff69b4; }
+.stat-card.has-items { border-color: #ff4757; animation: pulse-border 2s infinite; }
+.stat-num { font-size: 28px; font-weight: bold; color: #ff69b4; position: relative; display: inline-block; }
 .stat-label { font-size: 13px; color: #888; margin-top: 4px; }
+.new-badge { position: absolute; top: -8px; right: -22px; background: #ff4757; color: white; font-size: 10px; padding: 1px 5px; border-radius: 8px; animation: pulse-badge 1.5s infinite; }
+@keyframes pulse-border { 0%, 100% { border-color: #ff4757; box-shadow: 0 0 0 0 rgba(255,71,87,0.4); } 50% { border-color: #ff4757; box-shadow: 0 0 0 6px rgba(255,71,87,0); } }
+@keyframes pulse-badge { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
 
 .feedback-table { background: white; border-radius: 10px; overflow: hidden; }
 table { width: 100%; border-collapse: collapse; }

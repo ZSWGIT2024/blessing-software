@@ -88,9 +88,6 @@ public class CommentServiceImpl implements CommentService {
                     "发表评论: " + (comment.getContent().length() > 20 ?
                             comment.getContent().substring(0, 20) + "..." : comment.getContent()));
 
-            // 更新用户表的评论数
-            userMapper.incrementCommentCount(user.getId());
-
             log.info("用户 {} 发表评论: commentId={}, mediaId={}",
                     user.getId(), comment.getId(), comment.getMediaId());
 
@@ -152,8 +149,6 @@ public class CommentServiceImpl implements CommentService {
                 }
             }
 
-            // 更新用户表的评论数
-            userMapper.decrementCommentCount(userId);
 
             log.info("用户 {} 删除评论: commentId={}", userId, commentId);
 

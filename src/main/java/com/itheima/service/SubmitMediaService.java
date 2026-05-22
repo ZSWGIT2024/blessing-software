@@ -64,4 +64,10 @@ public interface SubmitMediaService {
      * @return 提交成功的媒体VO列表
      */
     List<MediaVO> batchSubmit(Integer userId, SubmitBatchRequest request);
+
+    /** 增加作品浏览数 */
+    void incrementViewCount(Integer mediaId);
+
+    /** 检查用户是否已点赞 */
+    boolean checkLikeStatus(Integer mediaId, Integer userId);
 }

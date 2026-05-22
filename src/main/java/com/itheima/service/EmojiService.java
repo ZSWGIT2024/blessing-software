@@ -93,12 +93,12 @@ public interface EmojiService {
     /**
      * 取消收藏
      * @param userId 用户ID
-     * @param favoriteId 收藏记录ID
+     * @param itemId 收藏记录ID
      */
-    void removeFavorite(Integer userId, Long favoriteId);
+    void removeFavorite(Integer userId, Long itemId);
 
 
-    void removeFavoriteByEmoji(Integer userId, String emojiName);
+    void removeFavoriteByEmoji(Integer userId, Long emojiId);
 
     /**
      * 获取最近使用

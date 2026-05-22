@@ -146,17 +146,17 @@ export const addFavorite = (data) => {
 
 /**
  * 取消收藏
- * @param {Number} favoriteId 收藏记录ID
+ * @param {Number} itemId 图片ID
  */
-export const removeFavorite = (favoriteId) => {
-  return request.delete(`/emoji/favorites/${favoriteId}`)
+export const removeFavorite = (itemId) => {
+  return request.delete(`/emoji/favorites/${itemId}`)
 }
 
 /**
-     * 根据emoji名称取消收藏
+     * 根据emojiID取消收藏
 */
-export const removeFavoriteByEmojiName = (emojiName) => {
-  return request.delete(`/emoji/favorites/emoji/${emojiName}`)
+export const removeFavoriteById = (emojiId) => {
+  return request.delete(`/emoji/favorites/emoji/${emojiId}`)
 }
 
 /**

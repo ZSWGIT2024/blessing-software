@@ -86,12 +86,13 @@ public class FavoriteController {
         try {
             Integer mediaId = body.get("mediaId") != null ? ((Number) body.get("mediaId")).intValue() : null;
             Integer folderId = body.get("folderId") != null ? ((Number) body.get("folderId")).intValue() : null;
+            String mediaSource = body.get("mediaSource") != null ? (String) body.get("mediaSource") : "user_media";
 
             if (mediaId == null) {
                 return Result.error("mediaId不能为空");
             }
 
-            Favorite favorite = favoriteService.toggleFavorite(mediaId, folderId);
+            Favorite favorite = favoriteService.toggleFavorite(mediaId, folderId, mediaSource);
             return Result.success(favorite);
         } catch (RuntimeException e) {
             return Result.error(e.getMessage());
@@ -99,9 +100,10 @@ public class FavoriteController {
     }
 
     @GetMapping("/check")
-    public Result<java.util.Map<String, Object>> checkFavorite(@RequestParam("mediaId") Integer mediaId) {
+    public Result<java.util.Map<String, Object>> checkFavorite(@RequestParam("mediaId") Integer mediaId,
+                                                                @RequestParam(value = "mediaSource", defaultValue = "user_media") String mediaSource) {
         try {
-            Favorite favorite = favoriteService.checkFavorite(mediaId);
+            Favorite favorite = favoriteService.checkFavorite(mediaId, mediaSource);
             java.util.Map<String, Object> result = new java.util.HashMap<>();
             if (favorite != null) {
                 result.put("favorited", true);
@@ -185,6 +187,40 @@ public class FavoriteController {
             }
 
             favoriteService.batchMoveToFolder(ids, folderId);
+            return Result.success();
+        } catch (RuntimeException e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/batch-remove-folder")
+    public Result<Void> batchRemoveFromFolder(@RequestBody Map<String, Object> body) {
+        try {
+            @SuppressWarnings("unchecked")
+            List<Integer> ids = (List<Integer>) body.get("ids");
+
+            if (ids == null || ids.isEmpty()) {
+                return Result.error("ids不能为空");
+            }
+
+            favoriteService.batchRemoveFromFolder(ids);
+            return Result.success();
+        } catch (RuntimeException e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/batch-delete")
+    public Result<Void> batchDeleteFavorites(@RequestBody Map<String, Object> body) {
+        try {
+            @SuppressWarnings("unchecked")
+            List<Integer> ids = (List<Integer>) body.get("ids");
+
+            if (ids == null || ids.isEmpty()) {
+                return Result.error("ids不能为空");
+            }
+
+            favoriteService.batchDeleteFavorites(ids);
             return Result.success();
         } catch (RuntimeException e) {
             return Result.error(e.getMessage());
