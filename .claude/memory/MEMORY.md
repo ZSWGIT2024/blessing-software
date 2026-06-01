@@ -1,0 +1,3 @@
+- [Conciseness](feedback_conciseness.md) — Output must be short, direct, no repetition
+- [Common bugs & mistakes](debugging.md) — Recorded bugs and mistakes to avoid
+- [API conventions](api-conventions.md) — API patterns used in the project
