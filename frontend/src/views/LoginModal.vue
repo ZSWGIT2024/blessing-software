@@ -504,10 +504,10 @@ onBeforeUnmount(() => {
 .box .left::before {
   content: '';
   display: flex;
-  background-position-y: 10%;
+  background-position-y: 20%;
   width: 100%;
   height: 100%;
-  background-image: url(../assets/images/13.1.png);
+  background-image: url(../assets/images/LoginBG.png);
   background-size: cover;
   opacity: 75%;
 }

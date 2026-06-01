@@ -256,4 +256,18 @@
         )
     </update>
 
+    <!-- 动态更新媒体信息 -->
+    <update id="update">
+        UPDATE submit_media
+        <set>
+            <if test="filename != null">filename = #{filename},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="category != null">category = #{category},</if>
+            <if test="isPublic != null">is_public = #{isPublic},</if>
+            <if test="status != null">status = #{status},</if>
+            update_time = #{updateTime}
+        </set>
+        WHERE id = #{id}
+    </update>
+
 </mapper>

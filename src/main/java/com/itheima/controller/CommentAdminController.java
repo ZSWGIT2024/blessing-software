@@ -1,6 +1,10 @@
 package com.itheima.controller;
 
+import com.itheima.annotation.RequireAdmin;
+import com.itheima.mapper.CommentMapper;
+import com.itheima.pojo.Result;
 import com.itheima.service.CommentService;
+import com.itheima.service.ReportService;
 import com.itheima.utils.RequestUtils;
 import com.itheima.utils.ValidationUtils;
 import jakarta.validation.constraints.Max;
@@ -8,7 +12,6 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -24,373 +27,281 @@ public class CommentAdminController {
 
     private final CommentService commentService;
 
-    /**
-     * 检查管理员权限
-     */
-    private boolean checkAdminPermission() {
-        return RequestUtils.isAdmin() && RequestUtils.isUserActive();
-    }
+    private final ReportService reportService;
+
+    private final CommentMapper commentMapper;
 
     /**
      * 审核评论
      */
+    @RequireAdmin
     @PostMapping("/{commentId}/audit")
-    public Map<String, Object> auditComment(
+    public Result<?> auditComment(
             @PathVariable @NotNull @Min(1) Integer commentId,
             @RequestParam @NotNull String auditStatus,
             @RequestParam(required = false) String auditReason) {
-        try {
-            // 检查管理员权限
-            if (!checkAdminPermission()) {
-                return Map.of("success", false, "message", "没有权限执行此操作");
-            }
 
-            // 验证审核状态
-            if (!"approved".equals(auditStatus) && !"rejected".equals(auditStatus)) {
-                return Map.of("success", false, "message", "审核状态不合法");
-            }
-
-            // 验证审核原因
-            if ("rejected".equals(auditStatus) && ValidationUtils.isEmpty(auditReason)) {
-                return Map.of("success", false, "message", "审核拒绝必须填写原因");
-            }
-            if (auditReason != null && auditReason.length() > 500) {
-                return Map.of("success", false, "message", "审核原因不能超过500字");
-            }
-
-            // 获取当前用户ID
-            Integer currentUserId = RequestUtils.getCurrentUserId();
-
-            // 审核评论
-            Map<String, Object> result = commentService.auditComment(
-                    commentId, auditStatus, auditReason, currentUserId);
-            return result;
-
-        } catch (Exception e) {
-            log.error("审核评论异常", e);
-            return Map.of("success", false, "message", "审核评论失败，请稍后重试");
+        if (!"approved".equals(auditStatus) && !"rejected".equals(auditStatus)) {
+            return Result.error("审核状态不合法");
         }
+        if ("rejected".equals(auditStatus) && ValidationUtils.isEmpty(auditReason)) {
+            return Result.error("审核拒绝必须填写原因");
+        }
+        if (auditReason != null && auditReason.length() > 500) {
+            return Result.error("审核原因不能超过500字");
+        }
+
+        Integer currentUserId = RequestUtils.getCurrentUserId();
+        Map<String, Object> result = commentService.auditComment(
+                commentId, auditStatus, auditReason, currentUserId);
+        return Boolean.TRUE.equals(result.get("success"))
+                ? Result.success(result)
+                : Result.error((String) result.getOrDefault("message", "审核失败"));
     }
 
     /**
      * 置顶/取消置顶评论
      */
+    @RequireAdmin
     @PostMapping("/{commentId}/top")
-    public Map<String, Object> topComment(
+    public Result<?> topComment(
             @PathVariable @NotNull @Min(1) Integer commentId,
             @RequestParam @NotNull Boolean isTop) {
-        try {
-            // 检查管理员权限
-            if (!checkAdminPermission()) {
-                return Map.of("success", false, "message", "没有权限执行此操作");
-            }
 
-            // 置顶/取消置顶评论
-            Map<String, Object> result = commentService.topComment(commentId, isTop);
-            return result;
-
-        } catch (Exception e) {
-            log.error("置顶评论异常", e);
-            return Map.of("success", false, "message", "操作失败，请稍后重试");
-        }
+        Map<String, Object> result = commentService.topComment(commentId, isTop);
+        return Boolean.TRUE.equals(result.get("success"))
+                ? Result.success(result)
+                : Result.error((String) result.getOrDefault("message", "操作失败"));
     }
 
     /**
      * 管理员删除评论
      */
+    @RequireAdmin
     @DeleteMapping("/{commentId}")
-    public Map<String, Object> adminDeleteComment(@PathVariable @NotNull @Min(1) Integer commentId) {
-        try {
-            // 检查管理员权限
-            if (!checkAdminPermission()) {
-                return Map.of("success", false, "message", "没有权限执行此操作");
-            }
+    public Result<?> adminDeleteComment(@PathVariable @NotNull @Min(1) Integer commentId) {
 
-            // 删除评论
-            Map<String, Object> result = commentService.adminDeleteComment(commentId);
-            return result;
-
-        } catch (Exception e) {
-            log.error("管理员删除评论异常", e);
-            return Map.of("success", false, "message", "删除评论失败，请稍后重试");
-        }
+        Map<String, Object> result = commentService.adminDeleteComment(commentId);
+        return Boolean.TRUE.equals(result.get("success"))
+                ? Result.success(result)
+                : Result.error((String) result.getOrDefault("message", "删除失败"));
     }
 
     /**
      * 隐藏/显示评论
      */
+    @RequireAdmin
     @PostMapping("/{commentId}/status")
-    public Map<String, Object> updateCommentStatus(
+    public Result<?> updateCommentStatus(
             @PathVariable @NotNull @Min(1) Integer commentId,
             @RequestParam @NotNull String status) {
-        try {
-            // 检查管理员权限
-            if (!checkAdminPermission()) {
-                return Map.of("success", false, "message", "没有权限执行此操作");
-            }
 
-            // 验证状态
-            if (!"active".equals(status) && !"hidden".equals(status) && !"deleted".equals(status)) {
-                return Map.of("success", false, "message", "状态不合法");
-            }
-
-            // TODO: 需要实现这个方法
-            // 暂时使用Service中已有的方法
-            if ("deleted".equals(status)) {
-                return commentService.adminDeleteComment(commentId);
-            }
-
-            // 对于active和hidden状态，可以使用updateStatus方法
-            return Map.of("success", true, "message", "操作成功");
-
-        } catch (Exception e) {
-            log.error("更新评论状态异常", e);
-            return Map.of("success", false, "message", "操作失败，请稍后重试");
+        if (!"active".equals(status) && !"hidden".equals(status) && !"deleted".equals(status)) {
+            return Result.error("状态不合法");
         }
+
+        if ("deleted".equals(status)) {
+            Map<String, Object> result = commentService.adminDeleteComment(commentId);
+            return Boolean.TRUE.equals(result.get("success"))
+                    ? Result.success(result)
+                    : Result.error((String) result.getOrDefault("message", "删除失败"));
+        }
+        // active / hidden：实际更新数据库状态
+        int rows = commentMapper.updateStatus(commentId, status);
+        if (rows > 0) {
+            return Result.success(Map.of("message", "状态更新成功"));
+        }
+        return Result.error("状态更新失败，评论可能不存在");
     }
 
     /**
      * 获取评论列表（管理端）
      */
+    @RequireAdmin
     @GetMapping
-    public Map<String, Object> getCommentListForAdmin(
+    public Result<Map<String, Object>> getCommentListForAdmin(
             @RequestParam(defaultValue = "1") @Min(1) Integer page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) Integer size,
             @RequestParam(required = false) Integer mediaId,
+            @RequestParam(required = false) String mediaSource,
             @RequestParam(required = false) Integer userId,
             @RequestParam(required = false) String auditStatus,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String keyword) {
-        try {
-            // 检查管理员权限
-            if (!checkAdminPermission()) {
-                return Map.of("success", false, "message", "没有权限执行此操作");
-            }
 
-            // 构建查询条件
-            Map<String, Object> filters = new HashMap<>();
-            if (mediaId != null) {
-                filters.put("mediaId", mediaId);
-            }
-            if (userId != null) {
-                filters.put("userId", userId);
-            }
-            if (auditStatus != null) {
-                filters.put("auditStatus", auditStatus);
-            }
-            if (status != null) {
-                filters.put("status", status);
-            }
-            if (keyword != null && !keyword.trim().isEmpty()) {
-                filters.put("keyword", keyword.trim());
-            }
+        Map<String, Object> filters = new HashMap<>();
+        if (mediaId != null) filters.put("mediaId", mediaId);
+        if (mediaSource != null) filters.put("mediaSource", mediaSource);
+        if (userId != null) filters.put("userId", userId);
+        if (auditStatus != null) filters.put("auditStatus", auditStatus);
+        if (status != null) filters.put("status", status);
+        if (keyword != null && !keyword.trim().isEmpty()) filters.put("keyword", keyword.trim());
 
-            // 获取评论列表
-            Map<String, Object> result = commentService.getCommentListForAdmin(page, size, filters);
-            return result;
-
-        } catch (Exception e) {
-            log.error("获取管理端评论列表异常", e);
-            return Map.of("success", false, "message", "获取评论列表失败，请稍后重试");
-        }
+        Map<String, Object> result = commentService.getCommentListForAdmin(page, size, filters);
+        return Result.success(result);
     }
 
     /**
      * 批量审核评论
      */
+    @RequireAdmin
     @PostMapping("/batch-audit")
-    public Map<String, Object> batchAuditComments(
+    public Result<?> batchAuditComments(
             @RequestParam @NotNull String commentIds,
             @RequestParam @NotNull String auditStatus,
             @RequestParam(required = false) String auditReason) {
-        try {
-            // 检查管理员权限
-            if (!checkAdminPermission()) {
-                return Map.of("success", false, "message", "没有权限执行此操作");
-            }
 
-            // 验证参数
-            if (ValidationUtils.isEmpty(commentIds)) {
-                return Map.of("success", false, "message", "请选择要审核的评论");
-            }
-            if (!"approved".equals(auditStatus) && !"rejected".equals(auditStatus)) {
-                return Map.of("success", false, "message", "审核状态不合法");
-            }
-            if ("rejected".equals(auditStatus) && ValidationUtils.isEmpty(auditReason)) {
-                return Map.of("success", false, "message", "审核拒绝必须填写原因");
-            }
-
-            // 解析评论ID列表
-            String[] idArray = commentIds.split(",");
-            int successCount = 0;
-            int failCount = 0;
-
-            Integer currentUserId = RequestUtils.getCurrentUserId();
-
-            for (String idStr : idArray) {
-                try {
-                    Integer commentId = Integer.parseInt(idStr.trim());
-                    if (commentId > 0) {
-                        Map<String, Object> result = commentService.auditComment(
-                                commentId, auditStatus, auditReason, currentUserId);
-                        if (Boolean.TRUE.equals(result.get("success"))) {
-                            successCount++;
-                        } else {
-                            failCount++;
-                        }
-                    }
-                } catch (NumberFormatException e) {
-                    failCount++;
-                }
-            }
-
-            return Map.of(
-                    "success", true,
-                    "message", String.format("批量审核完成，成功：%d，失败：%d", successCount, failCount),
-                    "successCount", successCount,
-                    "failCount", failCount
-            );
-
-        } catch (Exception e) {
-            log.error("批量审核评论异常", e);
-            return Map.of("success", false, "message", "批量审核失败，请稍后重试");
+        if (ValidationUtils.isEmpty(commentIds)) {
+            return Result.error("请选择要审核的评论");
         }
+        if (!"approved".equals(auditStatus) && !"rejected".equals(auditStatus)) {
+            return Result.error("审核状态不合法");
+        }
+        if ("rejected".equals(auditStatus) && ValidationUtils.isEmpty(auditReason)) {
+            return Result.error("审核拒绝必须填写原因");
+        }
+
+        String[] idArray = commentIds.split(",");
+        int successCount = 0;
+        int failCount = 0;
+        Integer currentUserId = RequestUtils.getCurrentUserId();
+
+        for (String idStr : idArray) {
+            try {
+                Integer commentId = Integer.parseInt(idStr.trim());
+                if (commentId > 0) {
+                    Map<String, Object> r = commentService.auditComment(
+                            commentId, auditStatus, auditReason, currentUserId);
+                    if (Boolean.TRUE.equals(r.get("success"))) successCount++;
+                    else failCount++;
+                }
+            } catch (NumberFormatException e) { failCount++; }
+        }
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("successCount", successCount);
+        data.put("failCount", failCount);
+        return Result.success(data);
     }
 
     /**
      * 批量删除评论
      */
+    @RequireAdmin
     @DeleteMapping("/batch-delete")
-    public Map<String, Object> batchDeleteComments(@RequestParam @NotNull String commentIds) {
-        try {
-            // 检查管理员权限
-            if (!checkAdminPermission()) {
-                return Map.of("success", false, "message", "没有权限执行此操作");
-            }
+    public Result<?> batchDeleteComments(@RequestParam @NotNull String commentIds) {
 
-            // 验证参数
-            if (ValidationUtils.isEmpty(commentIds)) {
-                return Map.of("success", false, "message", "请选择要删除的评论");
-            }
-
-            // 解析评论ID列表
-            String[] idArray = commentIds.split(",");
-            int successCount = 0;
-            int failCount = 0;
-
-            for (String idStr : idArray) {
-                try {
-                    Integer commentId = Integer.parseInt(idStr.trim());
-                    if (commentId > 0) {
-                        Map<String, Object> result = commentService.adminDeleteComment(commentId);
-                        if (Boolean.TRUE.equals(result.get("success"))) {
-                            successCount++;
-                        } else {
-                            failCount++;
-                        }
-                    }
-                } catch (NumberFormatException e) {
-                    failCount++;
-                }
-            }
-
-            return Map.of(
-                    "success", true,
-                    "message", String.format("批量删除完成，成功：%d，失败：%d", successCount, failCount),
-                    "successCount", successCount,
-                    "failCount", failCount
-            );
-
-        } catch (Exception e) {
-            log.error("批量删除评论异常", e);
-            return Map.of("success", false, "message", "批量删除失败，请稍后重试");
+        if (ValidationUtils.isEmpty(commentIds)) {
+            return Result.error("请选择要删除的评论");
         }
+
+        String[] idArray = commentIds.split(",");
+        int successCount = 0;
+        int failCount = 0;
+
+        for (String idStr : idArray) {
+            try {
+                Integer commentId = Integer.parseInt(idStr.trim());
+                if (commentId > 0) {
+                    Map<String, Object> r = commentService.adminDeleteComment(commentId);
+                    if (Boolean.TRUE.equals(r.get("success"))) successCount++;
+                    else failCount++;
+                }
+            } catch (NumberFormatException e) { failCount++; }
+        }
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("successCount", successCount);
+        data.put("failCount", failCount);
+        return Result.success(data);
     }
 
     /**
      * 批量置顶/取消置顶评论
      */
+    @RequireAdmin
     @PostMapping("/batch-top")
-    public Map<String, Object> batchTopComments(
+    public Result<?> batchTopComments(
             @RequestParam @NotNull String commentIds,
             @RequestParam @NotNull Boolean isTop) {
-        try {
-            // 检查管理员权限
-            if (!checkAdminPermission()) {
-                return Map.of("success", false, "message", "没有权限执行此操作");
-            }
 
-            // 验证参数
-            if (ValidationUtils.isEmpty(commentIds)) {
-                return Map.of("success", false, "message", "请选择要操作的评论");
-            }
-
-            // 解析评论ID列表
-            String[] idArray = commentIds.split(",");
-            int successCount = 0;
-            int failCount = 0;
-
-            for (String idStr : idArray) {
-                try {
-                    Integer commentId = Integer.parseInt(idStr.trim());
-                    if (commentId > 0) {
-                        Map<String, Object> result = commentService.topComment(commentId, isTop);
-                        if (Boolean.TRUE.equals(result.get("success"))) {
-                            successCount++;
-                        } else {
-                            failCount++;
-                        }
-                    }
-                } catch (NumberFormatException e) {
-                    failCount++;
-                }
-            }
-
-            return Map.of(
-                    "success", true,
-                    "message", String.format("批量%s完成，成功：%d，失败：%d",
-                            isTop ? "置顶" : "取消置顶", successCount, failCount),
-                    "successCount", successCount,
-                    "failCount", failCount
-            );
-
-        } catch (Exception e) {
-            log.error("批量置顶评论异常", e);
-            return Map.of("success", false, "message", "批量操作失败，请稍后重试");
+        if (ValidationUtils.isEmpty(commentIds)) {
+            return Result.error("请选择要操作的评论");
         }
+
+        String[] idArray = commentIds.split(",");
+        int successCount = 0;
+        int failCount = 0;
+
+        for (String idStr : idArray) {
+            try {
+                Integer commentId = Integer.parseInt(idStr.trim());
+                if (commentId > 0) {
+                    Map<String, Object> r = commentService.topComment(commentId, isTop);
+                    if (Boolean.TRUE.equals(r.get("success"))) successCount++;
+                    else failCount++;
+                }
+            } catch (NumberFormatException e) { failCount++; }
+        }
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("successCount", successCount);
+        data.put("failCount", failCount);
+        return Result.success(data);
     }
 
     /**
      * 获取评论统计信息
      */
+    @RequireAdmin
     @GetMapping("/statistics")
-    public Map<String, Object> getCommentStatistics(
-            @RequestParam(required = false) Integer mediaId,
-            @RequestParam(required = false) Integer userId) {
-        try {
-            // 检查管理员权限
-            if (!checkAdminPermission()) {
-                return Map.of("success", false, "message", "没有权限执行此操作");
-            }
+    public Result<Map<String, Object>> getCommentStatistics() {
+        Map<String, Object> stats = commentService.getCommentStatistics();
+        return Result.success(stats);
+    }
 
-            // TODO: 实现评论统计功能
-            // 可以统计：总评论数、待审核数、今日新增、违规数等
+    /**
+     * 获取举报列表（支持按目标类型/目标ID过滤）
+     */
+    @RequireAdmin
+    @GetMapping("/reports")
+    public Result<?> getReportList(
+            @RequestParam(defaultValue = "1") @Min(1) Integer page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) Integer size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String targetType,
+            @RequestParam(required = false) Integer targetId) {
 
-            Map<String, Object> statistics = new HashMap<>();
-            statistics.put("success", true);
+        Map<String, Object> params = new HashMap<>();
+        if (targetType != null) params.put("targetType", targetType);
+        if (targetId != null) params.put("targetId", targetId);
+        if (status != null && !status.isBlank()) params.put("status", status);
+        return Result.success(reportService.getReportListForAdmin(page, size, params));
+    }
 
-            // 临时返回示例数据
-            statistics.put("totalComments", 0);
-            statistics.put("pendingAudit", 0);
-            statistics.put("todayNew", 0);
-            statistics.put("reported", 0);
-            statistics.put("hidden", 0);
+    /**
+     * 处理举报（标记为已处理）
+     */
+    @RequireAdmin
+    @PostMapping("/reports/{id}/resolve")
+    public Result<?> resolveReport(
+            @PathVariable @NotNull @Min(1) Integer id,
+            @RequestParam(required = false) String handleResult) {
 
-            return statistics;
+        Integer currentUserId = RequestUtils.getCurrentUserId();
+        return Result.success(reportService.resolveReport(id, currentUserId, handleResult));
+    }
 
-        } catch (Exception e) {
-            log.error("获取评论统计异常", e);
-            return Map.of("success", false, "message", "获取统计信息失败，请稍后重试");
-        }
+    /**
+     * 驳回举报
+     */
+    @RequireAdmin
+    @PostMapping("/reports/{id}/dismiss")
+    public Result<?> dismissReport(
+            @PathVariable @NotNull @Min(1) Integer id,
+            @RequestParam(required = false) String handleResult) {
+
+        Integer currentUserId = RequestUtils.getCurrentUserId();
+        return Result.success(reportService.dismissReport(id, currentUserId, handleResult));
     }
 }

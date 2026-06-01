@@ -3,7 +3,7 @@
     <!-- 筛选栏 -->
     <div class="filter-bar">
       <div class="search-section">
-        <input type="text" placeholder="用户ID" v-model="filters.userId" style="width:100px">
+        <input type="number" placeholder="用户ID" v-model="filters.userId" style="width:100px">
         <select v-model="filters.loginType">
           <option value="">全部方式</option>
           <option value="password">密码登录</option>

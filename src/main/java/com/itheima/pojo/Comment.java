@@ -12,6 +12,7 @@ import java.util.List;
 public class Comment {
     private Integer id;
     private Integer mediaId;           // 作品ID
+    private String mediaSource;       // 媒体来源：user_media / submit_media
     private Integer userId;           // 用户ID
     private String content;           // 评论内容
     private String contentHtml;       // HTML格式内容（用于富文本）

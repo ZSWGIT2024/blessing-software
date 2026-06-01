@@ -7,7 +7,9 @@ import com.itheima.dto.*;
 import com.itheima.mapper.*;
 import com.itheima.pojo.*;
 import com.itheima.service.AvatarFrameService;
+import com.itheima.service.ExpService;
 import com.itheima.service.impl.SensitiveFilterService;
+import com.itheima.service.RateLimitService;
 import com.itheima.service.SocialService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.pagehelper.PageHelper;
@@ -45,6 +47,8 @@ public class SocialServiceImpl implements SocialService {
 
     private final FriendGroupMapper friendGroupMapper;
 
+    private final ExpService expService;
+
     @Override
     @Transactional
     public Result sendFriendApply(Integer applicantId, Integer receiverId, String applyMsg) {
@@ -75,19 +79,25 @@ public class SocialServiceImpl implements SocialService {
                 return Result.error("好友数量已达上限");
             }
 
-            // 4. 创建好友申请
+            // 4. 敏感词过滤（申请留言）
+            String filteredApplyMsg = sensitiveFilterService.filter(applyMsg);
+            if (filteredApplyMsg == null) {
+                filteredApplyMsg = "你好，想加你为好友";
+            }
+
+            // 5. 创建好友申请
             FriendApply apply = new FriendApply();
             apply.setApplicantId(applicantId);
             apply.setReceiverId(receiverId);
-            apply.setApplyMsg(applyMsg);
+            apply.setApplyMsg(filteredApplyMsg);
             apply.setStatus(RelationConstant.APPLY_STATUS_PENDING);
             apply.setExpireTime(LocalDateTime.now().plusDays(RelationConstant.APPLY_EXPIRE_DAYS));
 
             socialMapper.insertFriendApply(apply);
 
-            // 5. 发送通知给接收者
+            // 6. 发送通知给接收者
             sendNotification(receiverId, applicantId, "friend_apply",
-                    "收到好友申请", applyMsg, apply.getId(), "friend_apply");
+                    "收到好友申请", filteredApplyMsg, apply.getId(), "friend_apply");
 
             return Result.success("好友申请发送成功");
 
@@ -738,6 +748,13 @@ public class SocialServiceImpl implements SocialService {
                 throw new RuntimeException("插入聊天消息失败");
             }
 
+            // 发送私聊消息经验奖励（无每日上限）
+            try {
+                expService.addExperience(senderId, UserConstant.ExpAction.CHAT_MESSAGE, "发送私聊消息");
+            } catch (Exception e) {
+                log.warn("发送私聊消息经验奖励失败 senderId:{}", senderId, e);
+            }
+
             // 6. 缓存消息状态
             cacheService.cacheMessageStatus(messageId, SocialCacheService.MessageStatus.SENT);
 
@@ -1017,10 +1034,22 @@ public class SocialServiceImpl implements SocialService {
         Integer offset = (pageNum - 1) * pageSize;
         List<Notification> notifications = socialMapper.selectNotificationsByUserIdWithPagination(
                 userId, offset, pageSize);
-        //遍历获取用户信息进行赋值
-        for (Notification notification : notifications) {
-            User user = userMapper.findUserById(notification.getRelatedUserId());
-            notification.setRelatedUser(user);
+        // 批量获取关联用户信息（避免N+1）
+        java.util.Set<Integer> userIds = new java.util.HashSet<>();
+        for (Notification n : notifications) {
+            if (n.getRelatedUserId() != null) userIds.add(n.getRelatedUserId());
+        }
+        if (!userIds.isEmpty()) {
+            java.util.Map<Integer, User> userMap = new java.util.HashMap<>();
+            for (Integer uid : userIds) {
+                User u = userMapper.findUserById(uid);
+                if (u != null) userMap.put(uid, u);
+            }
+            for (Notification n : notifications) {
+                if (n.getRelatedUserId() != null) {
+                    n.setRelatedUser(userMap.get(n.getRelatedUserId()));
+                }
+            }
         }
         return Result.success(notifications);
     }

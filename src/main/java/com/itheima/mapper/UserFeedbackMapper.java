@@ -28,16 +28,11 @@ public interface UserFeedbackMapper {
 
     // ===== Admin =====
 
-    @Select("<script>" +
-            "SELECT * FROM user_feedback WHERE is_deleted = 0 " +
-            "<if test='status != null and status != \"\"'>AND status = #{status}</if> " +
-            "ORDER BY FIELD(status, 'pending','processing','resolved','closed'), create_time DESC " +
-            "LIMIT #{offset}, #{limit}</script>")
+    // 管理员分页查询反馈列表 —— XML: UserFeedbackMapper.xml
     List<UserFeedback> selectPage(@Param("offset") int offset, @Param("limit") int limit,
                                   @Param("status") String status);
 
-    @Select("<script>SELECT COUNT(*) FROM user_feedback WHERE is_deleted = 0 " +
-            "<if test='status != null and status != \"\"'>AND status = #{status}</if></script>")
+    // 管理员统计反馈数量 —— XML: UserFeedbackMapper.xml
     Long count(@Param("status") String status);
 
     @Update("UPDATE user_feedback SET status = #{status}, admin_reply = #{adminReply}, " +

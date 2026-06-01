@@ -1,6 +1,7 @@
 <template>
   <div class="content-section sakura-bg">
     <h2>🌸 用户设置</h2>
+    <button class="delete-account-btn" @click="deleteAccount">注销账号</button>
     <button class="logout-btn" @click="logout">退出登录</button>
     <button v-if="isAdmin" type="button" class="admin-btn" @click="goToAdmin">管理员入口</button>
     <div class="settings-container">
@@ -19,7 +20,7 @@
           </div>
           <div class="setting-item">
             <div class="setting-label">手机号码</div>
-            <div class="setting-value">{{ user.phone || '未绑定' }}</div>
+            <div class="setting-value">{{ user.phone.replace(user.phone.substring(3, 7),'****') || '未绑定' }}</div>
             <button class="setting-action" @click="showChangePhone = true">修改手机号</button>
           </div>
           <div class="setting-item">
@@ -76,7 +77,7 @@ import { ref, computed } from 'vue';
 import { useUserInfoStore } from '@/stores/userInfo'
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useRouter } from 'vue-router'
-import { userLogoutService, userInfoService } from '@/api/user'
+import { userLogoutService, userInfoService, deleteAccountService } from '@/api/user'
 import { useTokenStore } from '@/stores/token'
 import ChangePassword from './ChangePassword.vue'
 import ChangeAccount from './ChangeAccount.vue'
@@ -111,7 +112,7 @@ const displayEmail = computed(() => {
   const email = userStore.currentUser?.email || ''
   if (!email) return '未绑定'
   if (email.indexOf('@temp.com') !== -1) return '未绑定'
-  return email
+  return email.replace(email.substring(3, 7), '****')
 });
 
 const refreshUser = async () => {
@@ -139,6 +140,40 @@ const goToAdmin = () => {
   router.push('/admin')
 }
 
+const deleteAccount = () => {
+  if (!userStore.currentUser?.id) {
+    ElMessage.error('您未登录')
+    return
+  }
+  ElMessageBox.confirm(
+    '注销后所有数据将被删除且不可恢复，确定要继续吗？',
+    '⚠️ 注销账号',
+    {
+      confirmButtonText: '确认注销',
+      cancelButtonText: '取消',
+      type: 'error',
+      confirmButtonClass: 'el-button--danger'
+    }
+  ).then(async () => {
+    try {
+      const res = await deleteAccountService()
+      if (res.code === 0) {
+        // 清除前端状态
+        tokenStore.removeToken()
+        userStore.logout()
+        localStorage.clear()
+        ElMessage.success('账号已注销')
+        await router.replace('/login')
+        window.location.reload()
+      }
+    } catch (e) {
+      ElMessage.error(e?.message || '注销失败')
+    }
+  }).catch(() => {
+    ElMessage.info('已取消注销')
+  })
+}
+
 const logout = () => {
   if (!userStore.currentUser?.id || userStore.currentUser.status === 'offline' || userStore.currentUser.status === '') {
     ElMessage.error('您未登录，无法登出')
@@ -163,6 +198,26 @@ const logout = () => {
 </script>
 
 <style scoped>
+.delete-account-btn {
+  background-color: #ff6b6b;
+  color: white;
+  font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif;
+  font-size: 16px;
+  font-style: italic;
+  font-weight: bold;
+  border: none;
+  border-radius: 20px;
+  cursor: pointer;
+  transition: background-color 0.3s;
+  position: absolute;
+  right: 140px;
+  padding: 4px 12px;
+}
+
+.delete-account-btn:hover {
+  background-color: #e74c3c;
+}
+
 .logout-btn {
   background-color: #74d4e0;
   color: rgb(224, 70, 122);

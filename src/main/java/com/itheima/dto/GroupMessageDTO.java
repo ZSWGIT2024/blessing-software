@@ -14,6 +14,7 @@ public class GroupMessageDTO {
     private Integer senderId;
     private String senderName;
     private String senderAvatar;
+    private String senderAvatarFrame;
     private String contentType;
     private String content;
     private Long fileId;

@@ -8,7 +8,7 @@
           <option value="">全部类型</option>
           <option v-for="t in logTypes" :key="t" :value="t">{{ t }}</option>
         </select>
-        <input type="text" placeholder="用户ID" v-model="filters.userId" style="width:100px">
+        <input type="number" placeholder="用户ID" v-model="filters.userId" style="width:100px">
         <select v-model="filters.status">
           <option value="">全部状态</option>
           <option value="success">成功</option>

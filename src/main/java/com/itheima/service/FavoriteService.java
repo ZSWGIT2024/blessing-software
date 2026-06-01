@@ -28,7 +28,7 @@ public interface FavoriteService {
 
     PageBean<Favorite> listFavorites(Integer folderId, Integer pageNum, Integer pageSize);
 
-    List<Integer> getFavoriteMediaIds();
+    List<String> getFavoriteMediaIds();
 
     void moveToFolder(Integer favoriteId, Integer folderId);
 

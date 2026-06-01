@@ -1,6 +1,7 @@
 package com.itheima.controller;
 
 
+import com.itheima.annotation.RateLimit;
 import com.itheima.pojo.Article;
 import com.itheima.pojo.PageBean;
 import com.itheima.pojo.Result;
@@ -28,6 +29,7 @@ public class ArticleController {
 
     //新增文章
     @PostMapping
+    @RateLimit(key = "article", limit = 10, windowSeconds = 300, message = "发布过于频繁，请稍后再试")
     public Result add(@RequestBody @Validated(Article.Add.class) Article article) {
         articleService.add(article);
         return Result.success();

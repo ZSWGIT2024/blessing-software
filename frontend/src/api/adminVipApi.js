@@ -65,11 +65,8 @@ export const getVipOrdersAdminService = (params) => {
 }
 
 /**
- * 导出VIP订单数据（管理员）
+ * 导出VIP订单数据（管理员，返回CSV文本）
  */
 export const exportVipOrdersService = (params) => {
-  return request.get('/user/vip/orders/export', {
-    params,
-    responseType: 'blob'
-  })
+  return request.get('/user/vip/orders/export', { params })
 }

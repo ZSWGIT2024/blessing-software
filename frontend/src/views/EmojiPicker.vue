@@ -46,13 +46,13 @@
                 <!-- 最近使用的Emoji -->
                 <div v-if="recentActiveType === 'emoji'" class="emoji-grid">
                   <div 
-                    v-for="item in recentEmojis" 
+                    v-for="item in recentEmojis"
                     :key="item.id"
                     class="emoji-item"
                     @click="selectEmoji(item)"
                     :title="item.emojiName"
                   >
-                    {{ item.emojiCode }}
+                    <EmojiDisplay :emoji="item.emojiCode" :size="24" />
                   </div>
                   <div v-if="recentEmojis.length === 0" class="empty-state">
                     暂无最近使用的Emoji
@@ -103,21 +103,21 @@
               </div>
               
               <div v-else class="emoji-grid">
-                <div 
-                  v-for="emoji in systemEmojis" 
+                <div
+                  v-for="emoji in systemEmojis"
                   :key="emoji.name"
                   class="emoji-item"
                   @click="selectEmoji(emoji)"
                   :title="emoji.name"
                 >
-                <button 
+                <button
                       @click.stop="togglePackItemFavorite(emoji)"
                       class="favorite-btn"
                       :class="{ active: emoji.isFavorite }"
                     >
                       {{ emoji.isFavorite ? '★' : '☆' }}
                     </button>
-                  {{ emoji.code }}
+                  <EmojiDisplay :emoji="emoji.code" :size="24" />
                 </div>
               </div>
             </div>
@@ -150,12 +150,12 @@
               <template v-else>
                 <!-- 收藏的Emoji -->
                 <div v-if="favoriteActiveType === 'emoji'" class="emoji-grid">
-                  <div 
-                    v-for="item in favoriteEmojis" 
+                  <div
+                    v-for="item in favoriteEmojis"
                     :key="item.id"
                     class="emoji-item with-actions"
                   >
-                    <span class="emoji-code" @click="selectEmoji(item)">{{ item.emojiCode }}</span>
+                    <span class="emoji-code" @click="selectEmoji(item)"><EmojiDisplay :emoji="item.emojiCode" :size="24" /></span>
                     <button @click.stop="removeFromFavorites(item)" class="remove-btn" title="取消收藏">×</button>
                   </div>
                   
@@ -289,7 +289,7 @@
         <div class="emoji-picker-footer">
           <div class="preview-area" v-if="previewEmoji">
             <span class="preview-label">预览：</span>
-            <span v-if="previewEmoji.type === 'emoji'" class="preview-emoji">{{ previewEmoji.code }}</span>
+            <span v-if="previewEmoji.type === 'emoji'" class="preview-emoji"><EmojiDisplay :emoji="previewEmoji.code" :size="32" /></span>
             <img v-else :src="previewEmoji.imageUrl" class="preview-image" />
           </div>
           <button @click="close" class="close-btn">关闭</button>
@@ -303,6 +303,7 @@
 import { ref, onMounted, onUnmounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as emojiApi from '@/api/emojiApi'
+import EmojiDisplay from '@/components/EmojiDisplay.vue'
 
 const props = defineProps({
   visible: {
@@ -583,7 +584,6 @@ const loadPackItems = async (packId) => {
   loading.value.packItems = true
   try {
     const response = await emojiApi.getEmojiPackItems(packId)
-    console.log("表情包详情:",response.data);
     // 注入 type 和 isFavorite 字段
     packItems.value = (response.data || []).map(item => ({
       ...item, type: 'pack', isFavorite: item.isFavorite || false
@@ -642,38 +642,34 @@ let updateTimeout = null
 
 const updatePosition = () => {
   if (updateTimeout) clearTimeout(updateTimeout)
-  
+
   updateTimeout = setTimeout(() => {
     if (!props.targetElement || !props.visible) return
-    
+
     const rect = props.targetElement.getBoundingClientRect()
     const viewportHeight = window.innerHeight
-    const pickerHeight = 400
-    
+    const pickerHeight = 520  // match CSS height
+    const pickerWidth = 480   // match CSS width
+
     let top = rect.bottom + 10
     let left = rect.left
-    
+
+    // 如果下方空间不够，显示在按钮上方
     if (top + pickerHeight > viewportHeight) {
-      top = Math.max(10, viewportHeight - pickerHeight - 10)
+      top = Math.max(10, rect.top - pickerHeight - 10)
     }
-    
-    if (left + 420 > window.innerWidth) {
-      left = window.innerWidth - 430
+
+    // 水平边界保护
+    if (left + pickerWidth > window.innerWidth) {
+      left = window.innerWidth - pickerWidth - 10
     }
-    
-    if (left < 10) {
-      left = 10
-    }
-    
+    if (left < 10) left = 10
+
     positionStyle.value = {
       position: 'fixed',
       top: top + 'px',
-      left: left + 'px',
-      maxHeight: '500px',
-      overflowY: 'auto'
+      left: left + 'px'
     }
-    
-    console.log('位置已更新:', positionStyle.value)
   }, 50)
 }
 
@@ -792,21 +788,21 @@ watch(() => props.targetElement, () => {
 </script>
 
 <style scoped>
-/* 样式保持不变 */
+/* 主容器 - 固定大小 */
 .emoji-picker {
-  position: fixed !important;
-  width: 620px;
-  max-width: 90vw;
+  width: 480px;
+  height: 520px;
   background: white;
   border-radius: 16px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
-  border: 2px solid #ff69b4; /* 添加明显边框用于调试 */
+  box-shadow: 0 0px 40px rgba(29, 228, 168, 0.8);
+  border: 2px solid #ff69b4;
   overflow: hidden;
-  z-index: 2147483647 !important; /* 最大 z-index */
+  z-index: 2147483647 !important;
   pointer-events: auto !important;
   visibility: visible !important;
   opacity: 1 !important;
-  display: block !important;
+  display: flex !important;
+  flex-direction: column;
 }
 
 /* 确保所有子元素也可见 */
@@ -815,24 +811,28 @@ watch(() => props.targetElement, () => {
   opacity: 1 !important;
 }
 
+/* 内容区域 - flex 剩余空间，内部滚动 */
 .emoji-picker-content {
-  max-height: 500px;
-  overflow-y: auto;
-  padding: 16px;
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 /* 标签页 */
 .emoji-picker-tabs {
   display: flex;
   gap: 4px;
-  margin-bottom: 16px;
-  padding-bottom: 8px;
+  margin: 0;
+  padding: 8px 12px;
   border-bottom: 2px solid #ffecef;
+  flex-shrink: 0;
 }
 
 .tab-btn {
   flex: 1;
-  padding: 8px 4px;
+  padding: 6px 4px;
   border: none;
   background: transparent;
   border-radius: 8px;
@@ -841,7 +841,7 @@ watch(() => props.targetElement, () => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
 .tab-btn:hover {
@@ -854,11 +854,19 @@ watch(() => props.targetElement, () => {
 }
 
 .tab-icon {
-  font-size: 20px;
+  font-size: 18px;
 }
 
 .tab-text {
-  font-size: 12px;
+  font-size: 11px;
+}
+
+/* 面板内容区 - 每个 tab 独立滚动 */
+.tab-panel {
+  flex: 1;
+  overflow: auto;
+  padding: 10px 14px;
+  min-height: 0;
 }
 
 /* 面板头部 */
@@ -866,7 +874,7 @@ watch(() => props.targetElement, () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .panel-header h4 {
@@ -879,7 +887,7 @@ watch(() => props.targetElement, () => {
 .sub-tabs {
   display: flex;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
   background: #fff9fa;
   padding: 4px;
   border-radius: 8px;
@@ -908,10 +916,10 @@ watch(() => props.targetElement, () => {
 /* 表情分类 */
 .emoji-categories {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  margin-bottom: 12px;
-  overflow-x: auto;
-  padding-bottom: 4px;
+  margin-bottom: 8px;
+  flex-shrink: 0;
 }
 
 .emoji-categories::-webkit-scrollbar {
@@ -925,7 +933,7 @@ watch(() => props.targetElement, () => {
   background: #fff9fa;
   border-radius: 20px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12px;
   transition: all 0.2s;
   white-space: nowrap;
 }
@@ -944,6 +952,11 @@ watch(() => props.targetElement, () => {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   gap: 4px;
+}
+
+/* 表情内容区域 - 默认表情 tab 专用 */
+.emoji-content {
+  overflow: auto;
 }
 
 .pack-grid {
@@ -1200,12 +1213,13 @@ watch(() => props.targetElement, () => {
 
 /* 底部预览 */
 .emoji-picker-footer {
-  padding: 12px 16px;
+  padding: 10px 16px;
   border-top: 1px solid #ffecef;
   background: #fff9fa;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .preview-area {

@@ -1,5 +1,6 @@
 package com.itheima.controller;
 
+import com.itheima.annotation.RequireAdmin;
 import com.itheima.pojo.Result;
 import com.itheima.service.UserStatisticsService;
 import jakarta.validation.constraints.Max;
@@ -27,6 +28,7 @@ public class UserStatisticsController {
     /**
      * 获取实时统计信息
      */
+    @RequireAdmin
     @GetMapping("/realtime")
     public Result<Map<String, Object>> getRealTimeStatistics() {
         try {
@@ -41,6 +43,7 @@ public class UserStatisticsController {
     /**
      * 获取用户增长趋势
      */
+    @RequireAdmin
     @GetMapping("/growth-trend")
     public Result<Map<String, Object>> getUserGrowthTrend(
             @RequestParam(defaultValue = "30", name = "days") @Min(1) @Max(365) Integer days) {
@@ -56,6 +59,7 @@ public class UserStatisticsController {
     /**
      * 获取活跃用户趋势
      */
+    @RequireAdmin
     @GetMapping("/active-trend")
     public Result<Map<String, Object>> getActiveUserTrend(
             @RequestParam(defaultValue = "30", name = "days") @Min(1) @Max(365) Integer days) {
@@ -71,6 +75,7 @@ public class UserStatisticsController {
     /**
      * 获取指定日期统计
      */
+    @RequireAdmin
     @GetMapping("/by-date")
     public Result<Map<String, Object>> getStatisticsByDate(
             @RequestParam(name = "date") @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate date) {
@@ -84,28 +89,9 @@ public class UserStatisticsController {
     }
 
     /**
-     * 获取最近N天的统计列表
-     */
-    @GetMapping("/recent")
-    public Result<Map<String, Object>> getRecentStatistics(
-            @RequestParam(defaultValue = "7", name = "days") @Min(1) @Max(90) Integer days) {
-        try {
-            Map<String, Object> result = new HashMap<>();
-            result.put("days", days);
-
-            // 这里可以获取最近days天的详细统计数据
-            // 实际实现时可以从 daily_user_statistics 表查询
-
-            return Result.success(result);
-        } catch (Exception e) {
-            log.error("获取最近统计列表失败: days={}", days, e);
-            return Result.error("获取统计列表失败");
-        }
-    }
-
-    /**
      * 手动触发统计生成
      */
+    @RequireAdmin
     @PostMapping("/generate")
     public Result<String> generateStatistics() {
         try {

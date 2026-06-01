@@ -25,6 +25,9 @@ public class MediaConverter {
         // 复制相同字段
         BeanUtils.copyProperties(media, vo);
 
+        // isLiked 是作品表字段，不反映当前用户点赞状态，清空避免前端误用
+        vo.setIsLiked(null);
+
         // 设置特殊字段
         vo.setFilePath(media.getFilePath()); // OSS URL
         vo.setThumbnailPath(media.getThumbnailPath()); // 简化处理，使用原图作为缩略图

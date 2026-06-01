@@ -1,16 +1,21 @@
 package com.itheima.controller;
 
+import com.itheima.annotation.RateLimit;
+import com.itheima.mapper.FavoriteMapper;
 import com.itheima.pojo.Favorite;
 import com.itheima.pojo.FavoriteFolder;
 import com.itheima.pojo.PageBean;
 import com.itheima.pojo.Result;
 import com.itheima.service.FavoriteService;
+import com.itheima.utils.ThreadLocalUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Slf4j
 @RestController
@@ -19,6 +24,7 @@ import java.util.Map;
 public class FavoriteController {
 
     private final FavoriteService favoriteService;
+    private final FavoriteMapper favoriteMapper;
 
     // ==================== Folder Endpoints ====================
 
@@ -82,6 +88,7 @@ public class FavoriteController {
     // ==================== Favorite Endpoints ====================
 
     @PostMapping("/toggle")
+    @RateLimit(key = "favorite", limit = 30, windowSeconds = 60, message = "收藏操作过于频繁，请稍后再试")
     public Result<Favorite> toggleFavorite(@RequestBody Map<String, Object> body) {
         try {
             Integer mediaId = body.get("mediaId") != null ? ((Number) body.get("mediaId")).intValue() : null;
@@ -134,9 +141,9 @@ public class FavoriteController {
     }
 
     @GetMapping("/media-ids")
-    public Result<List<Integer>> getFavoriteMediaIds() {
+    public Result<List<String>> getFavoriteMediaIds() {
         try {
-            List<Integer> mediaIds = favoriteService.getFavoriteMediaIds();
+            List<String> mediaIds = favoriteService.getFavoriteMediaIds();
             return Result.success(mediaIds);
         } catch (RuntimeException e) {
             return Result.error(e.getMessage());
@@ -207,6 +214,45 @@ public class FavoriteController {
             return Result.success();
         } catch (RuntimeException e) {
             return Result.error(e.getMessage());
+        }
+    }
+
+    /** 收藏聊天中的图片/视频资源 */
+    @PostMapping("/chat-resource")
+    public Result<Map<String, Object>> toggleChatResource(@RequestBody Map<String, Object> body) {
+        Map<String, Object> claims = ThreadLocalUtil.get();
+        Integer userId = (Integer) claims.get("id");
+        String imageUrl = (String) body.get("imageUrl");
+        String mediaSource = body.get("mediaSource") != null ? (String) body.get("mediaSource") : "public_source";
+        String tags = body.get("tags") != null ? (String) body.get("tags") : "chat_resource";
+        String remark = body.get("remark") != null ? (String) body.get("remark") : "聊天资源收藏文件";
+
+        if (imageUrl == null || imageUrl.isBlank()) return Result.error("资源URL不能为空");
+
+        try {
+            // 检查是否已收藏（通过URL去重）
+            Favorite existing = favoriteMapper.selectChatFavoriteByUrl(userId, imageUrl);
+            if (existing != null) {
+                favoriteMapper.deleteChatFavorite(userId, imageUrl);
+                Map<String, Object> result = Map.of("favorited", false, "msg", "已取消收藏");
+                return Result.success(result);
+            }
+
+            Favorite f = new Favorite();
+            f.setUserId(userId);
+            f.setMediaId(Math.abs(UUID.randomUUID().hashCode()));
+            f.setMediaSource("public_source");
+            f.setTags("chat_resource");
+            f.setImageUrl(imageUrl);
+            f.setRemark(remark);
+            f.setCreateTime(LocalDateTime.now());
+            favoriteMapper.insertChatFavorite(f);
+
+            Map<String, Object> result = Map.of("favorited", true, "msg", "收藏成功", "id", f.getId());
+            return Result.success(result);
+        } catch (Exception e) {
+            log.error("聊天资源收藏失败", e);
+            return Result.error("操作失败");
         }
     }
 

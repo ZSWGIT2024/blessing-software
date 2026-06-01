@@ -9,9 +9,14 @@ import com.itheima.pojo.Result;
 import com.itheima.service.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import javax.sql.DataSource;
+import java.lang.management.ManagementFactory;
+import java.sql.Connection;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
@@ -30,6 +35,10 @@ public class AdminController {
     private final UserService userService;
     private final OperationLogService operationLogService;
     private final LoginRecordService loginRecordService;
+    private final DataSource dataSource;
+    private final StringRedisTemplate stringRedisTemplate;
+
+    private static final LocalDateTime START_TIME = LocalDateTime.now();
 
     // ==================== 系统监控 ====================
 
@@ -62,27 +71,6 @@ public class AdminController {
         dashboard.put("todayData", todayData);
 
         return Result.success(dashboard);
-    }
-
-    /**
-     * 获取用户统计数据
-     */
-    @RequirePermission(value = "user:statistics", description = "查看用户统计")
-    @Monitor(threshold = 2000)
-    @GetMapping("/statistics/users")
-    public Result<Map<String, Object>> getUserStatistics() {
-        Map<String, Object> stats = userService.getUserStatistics();
-        return Result.success(stats);
-    }
-
-    /**
-     * 获取登录统计数据
-     */
-    @RequirePermission(value = "system:monitor", description = "查看登录统计")
-    @GetMapping("/statistics/login")
-    public Result<Map<String, Object>> getLoginStatistics() {
-        Map<String, Object> stats = loginRecordService.getLoginStatistics();
-        return Result.success(stats);
     }
 
     // ==================== 操作日志 ====================
@@ -206,6 +194,7 @@ public class AdminController {
         jvm.put("freeMemory", runtime.freeMemory() / 1024 / 1024 + "MB");
         jvm.put("maxMemory", runtime.maxMemory() / 1024 / 1024 + "MB");
         jvm.put("availableProcessors", runtime.availableProcessors());
+        jvm.put("uptime", formatUptime(ManagementFactory.getRuntimeMXBean().getUptime()));
         info.put("jvm", jvm);
 
         // 系统属性
@@ -214,9 +203,43 @@ public class AdminController {
         system.put("osVersion", System.getProperty("os.version"));
         system.put("javaVersion", System.getProperty("java.version"));
         system.put("serverTime", LocalDateTime.now().toString());
+        system.put("appStartTime", START_TIME.toString());
         info.put("system", system);
 
+        // 数据库连接状态
+        Map<String, Object> dbInfo = new HashMap<>();
+        try (Connection conn = dataSource.getConnection()) {
+            dbInfo.put("status", "UP");
+            dbInfo.put("url", conn.getMetaData().getURL());
+            dbInfo.put("dbProductName", conn.getMetaData().getDatabaseProductName());
+        } catch (Exception e) {
+            dbInfo.put("status", "DOWN");
+            dbInfo.put("error", e.getMessage());
+        }
+        info.put("database", dbInfo);
+
+        // Redis状态
+        Map<String, Object> redisInfo = new HashMap<>();
+        try {
+            String pong = stringRedisTemplate.getConnectionFactory().getConnection().ping();
+            redisInfo.put("status", "PONG".equals(pong) ? "UP" : "DOWN");
+        } catch (Exception e) {
+            redisInfo.put("status", "DOWN");
+            redisInfo.put("error", e.getMessage());
+        }
+        info.put("redis", redisInfo);
+
         return Result.success(info);
+    }
+
+    private String formatUptime(long millis) {
+        Duration d = Duration.ofMillis(millis);
+        long days = d.toDays();
+        long hours = d.toHoursPart();
+        long minutes = d.toMinutesPart();
+        if (days > 0) return days + "d " + hours + "h " + minutes + "m";
+        if (hours > 0) return hours + "h " + minutes + "m";
+        return minutes + "m";
     }
 
     /**

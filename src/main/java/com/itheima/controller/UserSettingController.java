@@ -1,5 +1,6 @@
 package com.itheima.controller;
 
+import com.itheima.annotation.RequireAdmin;
 import com.itheima.pojo.Result;
 import com.itheima.pojo.UserSetting;
 import com.itheima.service.UserSettingService;
@@ -41,6 +42,7 @@ public class UserSettingController {
     }
 
     /** 管理员设置禁言 */
+    @RequireAdmin
     @PostMapping("/admin/mute/{userId}")
     public Result setMute(@PathVariable Integer userId, @RequestBody Map<String, Object> params) {
         Map<String, Object> claims = ThreadLocalUtil.get();
@@ -52,6 +54,7 @@ public class UserSettingController {
     }
 
     /** 管理员设置封禁 */
+    @RequireAdmin
     @PostMapping("/admin/ban/{userId}")
     public Result setBan(@PathVariable Integer userId, @RequestBody Map<String, Object> params) {
         Map<String, Object> claims = ThreadLocalUtil.get();
@@ -63,6 +66,7 @@ public class UserSettingController {
     }
 
     /** 管理员解除禁言 */
+    @RequireAdmin
     @DeleteMapping("/admin/mute/{userId}")
     public Result releaseMute(@PathVariable Integer userId) {
         Map<String, Object> claims = ThreadLocalUtil.get();
@@ -71,6 +75,7 @@ public class UserSettingController {
     }
 
     /** 管理员解除封禁 */
+    @RequireAdmin
     @DeleteMapping("/admin/ban/{userId}")
     public Result releaseBan(@PathVariable Integer userId) {
         Map<String, Object> claims = ThreadLocalUtil.get();

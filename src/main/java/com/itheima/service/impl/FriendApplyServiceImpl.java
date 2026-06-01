@@ -11,6 +11,7 @@ import com.itheima.pojo.User;
 import com.itheima.service.FriendApplyService;
 import com.itheima.service.NotificationService;
 import com.itheima.service.UserService;
+import com.itheima.service.impl.SensitiveFilterService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +37,8 @@ public class FriendApplyServiceImpl implements FriendApplyService {
     private final UserService userService;
 
     private final NotificationService notificationService;
+
+    private final SensitiveFilterService sensitiveFilterService;
 
     @Override
     @Transactional
@@ -86,11 +89,17 @@ public class FriendApplyServiceImpl implements FriendApplyService {
             throw new RuntimeException("对方好友数量已达上限");
         }
 
+        // 敏感词过滤（申请留言）
+        String filteredApplyMsg = sensitiveFilterService.filter(applyMsg);
+        if (filteredApplyMsg == null) {
+            filteredApplyMsg = "你好，想加你为好友";
+        }
+
         // 创建好友申请
         FriendApply apply = new FriendApply();
         apply.setApplicantId(applicantId);
         apply.setReceiverId(receiverId);
-        apply.setApplyMsg(applyMsg);
+        apply.setApplyMsg(filteredApplyMsg);
         apply.setStatus(RelationConstant.APPLY_STATUS_PENDING);
         apply.setExpireTime(LocalDateTime.now().plusDays(RelationConstant.APPLY_EXPIRE_DAYS));
 
@@ -98,7 +107,7 @@ public class FriendApplyServiceImpl implements FriendApplyService {
 
         if (result > 0) {
             // 发送通知
-            notificationService.sendFriendApplyNotification(applicantId, receiverId, applyMsg);
+            notificationService.sendFriendApplyNotification(applicantId, receiverId, filteredApplyMsg);
             log.info("用户 {} 向用户 {} 发送了好友申请", applicantId, receiverId);
             return true;
         }

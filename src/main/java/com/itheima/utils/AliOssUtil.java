@@ -3,6 +3,7 @@ package com.itheima.utils;
 import com.aliyun.oss.*;
 import com.aliyun.oss.model.*;
 import com.itheima.config.OssProperties;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -21,26 +22,61 @@ public class AliOssUtil {
     @Autowired
     private OssProperties ossProperties;
 
+    /** 共享OSS客户端（复用连接池，消除每请求建连/TLS握手开销） */
+    private volatile OSS sharedClient;
+
     public AliOssUtil(OssProperties ossProperties) {
         this.ossProperties = ossProperties;
         log.info("AliOssUtil初始化完成，Endpoint: {}, Bucket: {}",
                 ossProperties.getEndpoint(), ossProperties.getBucketName());
     }
 
-    /**
-     * 获取OSS客户端
-     */
-    private OSS createOssClient() {
-        ClientBuilderConfiguration conf = new ClientBuilderConfiguration();
-        conf.setConnectionTimeout(10000);
-        conf.setSocketTimeout(60000);
-        conf.setMaxErrorRetry(3);
+    @PreDestroy
+    public void destroy() {
+        OSS client = this.sharedClient;
+        if (client != null) {
+            try { client.shutdown(); } catch (Exception ignored) {}
+            log.info("OSS共享客户端已关闭");
+        }
+    }
 
-        return new OSSClientBuilder().build(
-                ossProperties.getEndpoint(),
-                ossProperties.getAccessKeyId(),
-                ossProperties.getAccessKeySecret(),
-                conf);
+    /** 获取共享OSS客户端（懒加载，线程安全） */
+    private OSS getOssClient() {
+        if (sharedClient == null) {
+            synchronized (this) {
+                if (sharedClient == null) {
+                    ClientBuilderConfiguration conf = new ClientBuilderConfiguration();
+                    conf.setConnectionTimeout(10000);
+                    conf.setSocketTimeout(120000); // 2分钟（大分片需要更长时间）
+                    conf.setMaxErrorRetry(3);
+                    conf.setMaxConnections(200);
+                    // 启用连接空闲检测，避免死连接
+                    conf.setIdleConnectionTime(60000);
+
+                    String ep = ossProperties.getEndpoint();
+                    if (!ep.startsWith("http://") && !ep.startsWith("https://")) {
+                        ep = "https://" + ep;
+                    }
+
+                    sharedClient = new OSSClientBuilder().build(
+                            ep,
+                            ossProperties.getAccessKeyId(),
+                            ossProperties.getAccessKeySecret(),
+                            conf);
+                    log.info("OSS共享客户端已创建，连接池: 200");
+                }
+            }
+        }
+        return sharedClient;
+    }
+
+    /**
+     * 获取OSS客户端（兼容旧代码，实际返回共享实例）
+     * @deprecated 请直接使用 getOssClient()
+     */
+    @Deprecated
+    private OSS createOssClient() {
+        return getOssClient();
     }
 
     /**
@@ -104,9 +140,6 @@ public class AliOssUtil {
             log.error("上传异常", e);
             throw new RuntimeException("上传失败: " + e.getMessage());
         } finally {
-            if (ossClient != null) {
-                ossClient.shutdown();
-            }
         }
     }
 
@@ -141,8 +174,6 @@ public class AliOssUtil {
         } catch (Exception e) {
             log.error("上传异常", e);
             throw new RuntimeException("上传失败: " + e.getMessage());
-        } finally {
-            if (ossClient != null) ossClient.shutdown();
         }
     }
 
@@ -270,7 +301,7 @@ public class AliOssUtil {
             throw new RuntimeException("文件上传失败: " + e.getMessage(), e);
         } finally {
             if (ossClient != null) {
-                ossClient.shutdown();
+                /** 共享客户端，不关闭 */
             }
         }
     }
@@ -287,7 +318,7 @@ public class AliOssUtil {
             log.info("初始化分片上传: objectName={}, uploadId={}", objectName, result.getUploadId());
             return result.getUploadId();
         } finally {
-            ossClient.shutdown();
+            /** 共享客户端，不关闭 */
         }
     }
 
@@ -308,7 +339,7 @@ public class AliOssUtil {
             log.debug("分片上传完成: partNumber={}, eTag={}", partNumber, result.getPartETag().getETag());
             return result.getPartETag();
         } finally {
-            ossClient.shutdown();
+            /** 共享客户端，不关闭 */
         }
     }
 
@@ -325,7 +356,7 @@ public class AliOssUtil {
             log.info("分片上传完成: objectName={}, eTag={}", objectName, result.getETag());
             return url;
         } finally {
-            ossClient.shutdown();
+            /** 共享客户端，不关闭 */
         }
     }
 
@@ -338,7 +369,7 @@ public class AliOssUtil {
             ossClient.abortMultipartUpload(request);
             log.info("分片上传已取消: objectName={}, uploadId={}", objectName, uploadId);
         } finally {
-            ossClient.shutdown();
+            /** 共享客户端，不关闭 */
         }
     }
 
@@ -349,7 +380,7 @@ public class AliOssUtil {
             ListPartsRequest request = new ListPartsRequest(getBucketName(), objectName, uploadId);
             return ossClient.listParts(request);
         } finally {
-            ossClient.shutdown();
+            /** 共享客户端，不关闭 */
         }
     }
 
@@ -406,7 +437,7 @@ public class AliOssUtil {
             log.error("断点续传上传失败: {}", objectName, e);
             throw new RuntimeException("上传失败: " + e.getMessage(), e);
         } finally {
-            ossClient.shutdown();
+            /** 共享客户端，不关闭 */
         }
     }
 
@@ -423,9 +454,42 @@ public class AliOssUtil {
         return generateSignedUrlWithMethod(objectName, expirationSeconds, com.aliyun.oss.HttpMethod.GET);
     }
 
-    /** 生成 PUT 方法的签名URL（用于前端直传到OSS，需传入 Content-Type 以通过签名校验） */
+    /** 生成 PUT 签名URL（前端直传到OSS，需传入 Content-Type 以通过签名校验） */
     public String generatePutSignedUrl(String objectName, long expirationSeconds, String contentType) {
         return generateSignedUrlWithMethod(objectName, expirationSeconds, com.aliyun.oss.HttpMethod.PUT, contentType);
+    }
+
+    /**
+     * 生成分片上传 Part 的签名URL（前端直传分片到OSS，绕过backend代理）
+     * @param objectName  OSS对象名
+     * @param uploadId    分片上传ID
+     * @param partNumber  分片编号（1-based）
+     * @param expirationSeconds 过期时间（秒）
+     * @param contentType Content-Type
+     * @return 签名URL（前端可直接 PUT 分片数据到该URL）
+     */
+    public String generatePartUploadSignedUrl(String objectName, String uploadId,
+                                              int partNumber, long expirationSeconds,
+                                              String contentType) {
+        OSS ossClient = createOssClient();
+        try {
+            Date expiration = new Date(System.currentTimeMillis() + expirationSeconds * 1000);
+            GeneratePresignedUrlRequest request =
+                    new GeneratePresignedUrlRequest(getBucketName(), objectName);
+            request.setExpiration(expiration);
+            request.setMethod(com.aliyun.oss.HttpMethod.PUT);
+            // OSS multipart upload part 必须带上这些query参数
+            request.addQueryParameter("uploadId", uploadId);
+            request.addQueryParameter("partNumber", String.valueOf(partNumber));
+            if (contentType != null && !contentType.isEmpty()) {
+                request.setContentType(contentType);
+            }
+
+            URL signedUrl = ossClient.generatePresignedUrl(request);
+            return signedUrl.toString();
+        } finally {
+            /** 共享客户端，不关闭 */
+        }
     }
 
     private String generateSignedUrlWithMethod(String objectName, long expirationSeconds,
@@ -449,7 +513,7 @@ public class AliOssUtil {
             URL signedUrl = ossClient.generatePresignedUrl(request);
             return signedUrl.toString();
         } finally {
-            ossClient.shutdown();
+            /** 共享客户端，不关闭 */
         }
     }
 
@@ -471,7 +535,7 @@ public class AliOssUtil {
             log.info("Bucket防盗链已设置: bucket={}, allowList={}, allowEmpty={}",
                     getBucketName(), allowRefererList, allowEmptyReferer);
         } finally {
-            ossClient.shutdown();
+            /** 共享客户端，不关闭 */
         }
     }
 

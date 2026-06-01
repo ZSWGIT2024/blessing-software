@@ -14,19 +14,19 @@ import java.util.Map;
 public interface UserMapper {
 
     // 根据用户id查询用户
-    @Select("select * from user where id = #{id}")
+    @Select("select * from user where id = #{id} ")
     User findUserById(Integer id);
 
     // 根据用户名查询用户
-    @Select("select * from user where username = #{username}")
+    @Select("select * from user where username = #{username} ")
     User findByUsername(String username);
 
     // 根据手机号查询用户
-    @Select("select * from user where phone = #{phone}")
+    @Select("select * from user where phone = #{phone} ")
     User findByPhone(String phone);
 
     // 根据邮箱查询用户
-    @Select("select * from user where email = #{email}")
+    @Select("select * from user where email = #{email} ")
     User findByEmail(String email);
 
     // 添加用户到数据库（需要添加更多字段）
@@ -100,14 +100,15 @@ public interface UserMapper {
      * 更新用户登录信息
      */
     @Update("UPDATE user SET last_login_time = #{lastLoginTime}, " +
-            "last_login_ip = #{lastLoginIp}, last_active_time = #{lastActiveTime}, " +
+            "last_login_ip = #{lastLoginIp}, last_login_location = #{lastLoginLocation}, " +
+            "last_active_time = #{lastActiveTime}, " +
             "login_days = #{loginDays}, total_login_days = #{totalLoginDays}, " +
             "last_login_date = #{lastLoginDate}, update_time = now() " +
             "WHERE id = #{id}")
     int updateLoginInfo(User user);
 
     /**
-     * 更新用户积分/金币余额
+     * 更新用户电力余额
      */
     @Update("UPDATE user SET coin_balance = #{coinBalance}, update_time = now() " +
             "WHERE id = #{id}")
@@ -117,7 +118,7 @@ public interface UserMapper {
     /**
      * 增加用户经验值
      */
-    @Update("UPDATE user SET exp = exp + #{exp}, level = #{level}, " +
+    @Update("UPDATE user SET exp = #{exp}, level = #{level}, " +
             "next_level_exp = #{nextLevelExp}, update_time = now() " +
             "WHERE id = #{id}")
     int updateExperience(@Param("id") Integer id,
@@ -133,20 +134,20 @@ public interface UserMapper {
     int updateStatus(@Param("id") Integer id, @Param("status") String status);
 
     /**
-     * 增加用户积分（原子操作）
+     * 增加用户电力（原子操作）
      */
     @Update("UPDATE user SET coin_balance = coin_balance + #{amount}, update_time = now() WHERE id = #{id}")
     int addCoinBalance(@Param("id") Integer id, @Param("amount") Integer amount);
 
     /**
-     * 扣除用户积分（原子操作，带检查）
+     * 扣除用户电力（原子操作，带检查）
      */
     @Update("UPDATE user SET coin_balance = coin_balance - #{amount}, update_time = now() " +
             "WHERE id = #{id} AND coin_balance >= #{amount}")
     int deductCoinBalance(@Param("id") Integer id, @Param("amount") Integer amount);
 
     /**
-     * 获取用户积分余额（单独查询）
+     * 获取用户电力余额（单独查询）
      */
     @Select("SELECT coin_balance FROM user WHERE id = #{id}")
     Integer getCoinBalance(@Param("id") Integer id);
@@ -254,7 +255,7 @@ public interface UserMapper {
     Map<String, Object> getUserUploadStats();
 
     /**
-     * 用户积分统计
+     * 用户电力统计
      */
     @Select("SELECT " +
             "SUM(coin_balance) as total_coins, " +
@@ -303,6 +304,14 @@ public interface UserMapper {
     List<User> selectByIds(List<Integer> userIds);
 
     Integer selectCurrentFrameId(Integer userId);
+
+    /**
+     * 软删除用户（设置状态为deleted）
+     */
+    @Update("UPDATE user SET status = #{status}, update_time = #{updateTime} WHERE id = #{id}")
+    int softDeleteUser(@Param("id") Integer id,
+                       @Param("status") String status,
+                       @Param("updateTime") LocalDateTime updateTime);
 
 
     // 新增的统计相关方法
@@ -381,7 +390,7 @@ public interface UserMapper {
     Integer countUniqueLoginsByDate(@Param("date") LocalDate date);
 
     /**
-     * 根据日期计算平均等级和积分
+     * 根据日期计算平均等级和电力
      */
     @Select("SELECT " +
             "COALESCE(AVG(level), 0) as avg_level, " +

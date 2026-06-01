@@ -62,13 +62,69 @@ upload:
     vip-yearly: 200           # 年度VIP每日200个
     vip-lifetime: -1          # 终身VIP无限
 
-# 频率限制配置（社交功能）
-rate:
-  limit:
-    message: 30               # 每分钟最多30条消息
-    friend-apply: 5           # 每小时最多5个好友申请
-    follow: 50                # 每小时最多关注50人
-    file-upload: 20           # 每小时最多上传20个文件
+# 限流配置（接口防刷）
+rate-limit:
+  enabled: true                     # 主开关
+  ip:
+    enabled: true
+    limit: 600                      # 单IP每分钟最大请求数
+    window-seconds: 60
+  user:
+    enabled: true
+    limit: 300                      # 单用户每分钟最大请求数
+    window-seconds: 60
+  default-endpoint:
+    limit: 60                       # 接口默认每分钟限制
+    window-seconds: 60
+  endpoints:
+    login:
+      limit: 10
+      window-seconds: 60
+    register:
+      limit: 3
+      window-seconds: 300
+    sms:
+      limit: 1
+      window-seconds: 60
+    captcha:
+      limit: 10
+      window-seconds: 60
+    message:
+      limit: 30
+      window-seconds: 60
+    group-msg:
+      limit: 30
+      window-seconds: 60
+    world-chat:
+      limit: 5
+      window-seconds: 60
+    friend-apply:
+      limit: 5
+      window-seconds: 3600
+    follow:
+      limit: 50
+      window-seconds: 3600
+    upload:
+      limit: 20
+      window-seconds: 3600
+    comment:
+      limit: 30
+      window-seconds: 60
+    article:
+      limit: 10
+      window-seconds: 300
+    feedback:
+      limit: 5
+      window-seconds: 3600
+    search:
+      limit: 60
+      window-seconds: 60
+    favorite:
+      limit: 30
+      window-seconds: 60
+    like:
+      limit: 30
+      window-seconds: 60
 
 # 缓存配置
 cache:

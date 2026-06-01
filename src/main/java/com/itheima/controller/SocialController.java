@@ -1,5 +1,6 @@
 package com.itheima.controller;
 
+import com.itheima.annotation.RateLimit;
 import com.itheima.dto.*;
 import com.itheima.pojo.PageBean;
 import com.itheima.pojo.Result;
@@ -41,6 +42,7 @@ public class SocialController {
      * 发送好友申请
      */
     @PostMapping("/friend/apply")
+    @RateLimit(key = "friend-apply", limit = 5, windowSeconds = 3600, message = "好友申请过于频繁，请稍后再试")
     public Result sendFriendApply(@RequestBody Map<String, Object> params) {
         Map<String, Object> claims = ThreadLocalUtil.get();
         Integer userId = (Integer) claims.get("id");
@@ -117,7 +119,6 @@ public class SocialController {
 
         // 检查参数
         if (!params.containsKey("friendId")) {
-            System.out.println("缺少friendId参数");
             return Result.error("缺少必要参数");
         }
 
@@ -130,7 +131,7 @@ public class SocialController {
             }
             return socialService.updateFriendRemark(userId, friendId, remark);
         } catch (Exception e) {
-            System.out.println("参数解析错误: " + e.getMessage());
+            log.warn("好友备注参数解析失败: {}", e.getMessage());
             return Result.error("参数格式错误");
         }
     }
@@ -255,6 +256,7 @@ public class SocialController {
      * 关注用户
      */
     @PostMapping("/follow/{followingId}")
+    @RateLimit(key = "follow", limit = 50, windowSeconds = 3600, message = "关注操作过于频繁，请稍后再试")
     public Result followUser(@PathVariable("followingId") Integer followingId) {
         Map<String, Object> claims = ThreadLocalUtil.get();
         Integer userId = (Integer) claims.get("id");
@@ -295,6 +297,7 @@ public class SocialController {
      * 发送消息
      */
     @PostMapping("/message/send")
+    @RateLimit(key = "message", limit = 30, windowSeconds = 60, message = "消息发送过于频繁，请稍后再试")
     public Result sendMessage(@RequestBody Map<String, Object> params) {
         Map<String, Object> claims = ThreadLocalUtil.get();
         Integer userId = (Integer) claims.get("id");
@@ -433,6 +436,7 @@ public class SocialController {
      * 搜索用户
      */
     @GetMapping("/search/users")
+    @RateLimit(key = "search", limit = 60, windowSeconds = 60, message = "搜索过于频繁，请稍后再试")
     public Result<PageBean<UserSimpleDTO>> searchUsers(
             @RequestParam("keyword") String keyword,
             @RequestParam(defaultValue = "1", name = "pageNum") Integer pageNum,

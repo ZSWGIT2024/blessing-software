@@ -86,7 +86,7 @@ public interface UserStatisticsMapper {
     @Select("SELECT status, COUNT(*) as count FROM user GROUP BY status")
     List<Map<String, Object>> getUserStatusDistribution();
 
-    // 计算平均等级和积分
+    // 计算平均等级和电力
     @Select("SELECT AVG(level) as avg_level, AVG(coin_balance) as avg_coins FROM user WHERE status = 'active'")
     Map<String, Object> getAverageMetrics();
 

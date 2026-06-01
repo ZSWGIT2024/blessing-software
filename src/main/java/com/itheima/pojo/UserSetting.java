@@ -71,12 +71,4 @@ public class UserSetting {
         return "banned".equals(banStatus) && banEndTime != null
                 && banEndTime.isAfter(LocalDateTime.now());
     }
-
-    /** 检查是否需要自动解除（定时任务用） */
-    public boolean shouldAutoRelease() {
-        LocalDateTime now = LocalDateTime.now();
-        boolean muteExpired = "muted".equals(muteStatus) && muteEndTime != null && muteEndTime.isBefore(now);
-        boolean banExpired = "banned".equals(banStatus) && banEndTime != null && banEndTime.isBefore(now);
-        return muteExpired || banExpired;
-    }
 }

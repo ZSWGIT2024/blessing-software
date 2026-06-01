@@ -171,9 +171,6 @@
                   <option value="2">季度VIP</option>
                   <option value="3">年度VIP</option>
                   <option value="4">终身VIP</option>
-                  <option value="5">半年VIP</option>
-                  <option value="6">两年VIP</option>
-                  <option value="7">三年VIP</option>
                 </select>
               </div>
 
@@ -370,24 +367,21 @@ const searchOrders = () => {
  */
 const exportOrders = async () => {
   try {
-    const params = {
+    const response = await exportVipOrdersService({
       orderNo: searchOrderNo.value,
-      ...pagination.value
-    }
-
-    const response = await exportVipOrdersService(params)
-
+      pageSize: 10000
+    })
     if (response) {
-      // 创建下载链接
-      const blob = new Blob([response], { type: 'application/vnd.ms-excel' })
+      const blob = new Blob([response], { type: 'text/csv;charset=UTF-8' })
       const url = window.URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `VIP订单_${new Date().toISOString().split('T')[0]}.xlsx`
+      link.download = `VIP订单_${new Date().toISOString().split('T')[0]}.csv`
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
       window.URL.revokeObjectURL(url)
+      ElMessage.success('导出成功')
     }
   } catch (error) {
     console.error('导出订单失败:', error)
@@ -542,12 +536,7 @@ const toggleSelectAllOrders = () => {
 
 // 辅助方法
 const getVipTypeName = (vipType) => {
-  const names = {
-    1: '月度',
-    2: '季度',
-    3: '年度',
-    4: '终身'
-  }
+  const names = { 1: '月度', 2: '季度', 3: '年度', 4: '终身' }
   return names[vipType] || '未知'
 }
 

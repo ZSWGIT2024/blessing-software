@@ -1,5 +1,6 @@
 package com.itheima.controller;
 
+import com.itheima.annotation.RequireAdmin;
 import com.itheima.dto.OrderWithUserDTO;
 import com.itheima.dto.VipRecordDTO;
 import com.itheima.pojo.Result;
@@ -7,12 +8,16 @@ import com.itheima.pojo.VipConfig;
 import com.itheima.pojo.VipOrder;
 import com.itheima.service.VipService;
 import com.itheima.utils.ThreadLocalUtil;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+
+import java.io.IOException;
+import java.io.PrintWriter;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -179,6 +184,7 @@ public class UserVipController {
     /**
      * 分页查询VIP订单
      */
+    @RequireAdmin
     @GetMapping("/orders")
     public Result<OrderWithUserDTO> getOrderList(
             @RequestParam(required = false, name = "orderNo") String orderNo,
@@ -219,9 +225,12 @@ public class UserVipController {
         }
     }
 
-    //导出VIP订单数据
+    /**
+     * 导出VIP订单数据（CSV格式）
+     */
+    @RequireAdmin
     @GetMapping("orders/export")
-    public Result<String> exportOrderList(
+    public void exportOrderList(
             @RequestParam(required = false, name = "orderNo") String orderNo,
             @RequestParam(required = false, name = "username") String username,
             @RequestParam(required = false, name = "vipType") Integer vipType,
@@ -229,15 +238,45 @@ public class UserVipController {
             @RequestParam(required = false, name = "startTime") @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime startTime,
             @RequestParam(required = false, name = "endTime") @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime endTime,
             @RequestParam(defaultValue = "1", name = "page") Integer page,
-            @RequestParam(defaultValue = "20", name = "pageSize") Integer pageSize) {
+            @RequestParam(defaultValue = "10000", name = "pageSize") Integer pageSize,
+            HttpServletResponse response) throws IOException {
 
-        try {
-            OrderWithUserDTO result = vipService.getOrderListByPage(
-                    orderNo, username, vipType, status, startTime, endTime, page, pageSize);
-            return Result.success(result.toString());
-        } catch (Exception e) {
-            log.error("查询VIP订单列表失败", e);
-            return Result.error("查询失败");
+        OrderWithUserDTO result = vipService.getOrderListByPage(
+                orderNo, username, vipType, status, startTime, endTime, page, pageSize);
+
+        response.setContentType("text/csv;charset=UTF-8");
+        response.setHeader("Content-Disposition",
+                "attachment; filename=VIP订单_" + java.time.LocalDate.now() + ".csv");
+        // 写入UTF-8 BOM以解决Excel打开中文乱码
+        response.getOutputStream().write(0xEF);
+        response.getOutputStream().write(0xBB);
+        response.getOutputStream().write(0xBF);
+
+        PrintWriter writer = response.getWriter();
+        writer.println("订单号,用户名,VIP类型,金额,状态,支付时间,有效期至");
+        if (result != null && result.getList() != null) {
+            for (var order : result.getList()) {
+                writer.printf("%s,%s,%s,%.2f,%s,%s,%s%n",
+                        order.getOrderNo(),
+                        order.getUsername() != null ? order.getUsername() : "-",
+                        order.getVipName() != null ? order.getVipName() : "-",
+                        order.getAmount(),
+                        getStatusText(order.getStatus()),
+                        order.getPayTime() != null ? order.getPayTime().toString() : "-",
+                        order.getExpireTime() != null ? order.getExpireTime().toString() : "-");
+            }
         }
+        writer.flush();
+    }
+
+    private String getStatusText(Integer status) {
+        return switch (status != null ? status : -1) {
+            case 0 -> "待支付";
+            case 1 -> "已支付";
+            case 2 -> "支付失败";
+            case 3 -> "已取消";
+            case 4 -> "已退款";
+            default -> "未知";
+        };
     }
 }

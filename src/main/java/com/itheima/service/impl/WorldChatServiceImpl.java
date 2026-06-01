@@ -2,9 +2,14 @@ package com.itheima.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.itheima.dto.WorldMessageDTO;
+import com.itheima.mapper.AvatarFrameMapper;
 import com.itheima.mapper.ChatWorldMessageMapper;
+import com.itheima.pojo.AvatarFrame;
 import com.itheima.pojo.ChatWorldMessage;
+import com.itheima.common.UserConstant;
 import com.itheima.pojo.Result;
+import com.itheima.service.ExpService;
+import com.itheima.service.RateLimitService;
 import com.itheima.service.WorldChatService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,6 +29,8 @@ public class WorldChatServiceImpl implements WorldChatService {
     private final SensitiveFilterService sensitiveFilterService;
     private final ObjectMapper objectMapper;
     private final WorldChatCacheService worldChatCacheService;
+    private final AvatarFrameMapper avatarFrameMapper;
+    private final ExpService expService;
 
     @Override
     @Transactional
@@ -73,6 +80,13 @@ public class WorldChatServiceImpl implements WorldChatService {
             worldMessageMapper.insert(message);
             worldChatCacheService.evictRecentMessages(); // 新消息使缓存失效
 
+            // 发送聊天消息经验奖励（无每日上限）
+            try {
+                expService.addExperience(senderId, UserConstant.ExpAction.CHAT_MESSAGE, "发送世界聊天消息");
+            } catch (Exception e) {
+                log.warn("发送世界聊天消息经验奖励失败 senderId:{}", senderId, e);
+            }
+
             Map<String, Object> result = new HashMap<>();
             result.put("messageId", messageId);
             result.put("senderId", senderId);
@@ -101,6 +115,7 @@ public class WorldChatServiceImpl implements WorldChatService {
         int limit = lastMessageId != null && !lastMessageId.isEmpty() ? pageSize : Math.min(pageSize, 100);
         List<WorldMessageDTO> dtos = worldMessageMapper.selectRecentWithUser(limit);
         List<WorldMessageDTO> result = dtos != null ? dtos : Collections.emptyList();
+        populateWorldAvatarFrames(result);
         // 写缓存（仅首屏，防穿透）
         if ((lastMessageId == null || lastMessageId.isEmpty()) && result.isEmpty()) {
             worldChatCacheService.cacheEmptyMessages();
@@ -108,6 +123,24 @@ public class WorldChatServiceImpl implements WorldChatService {
             worldChatCacheService.cacheRecentMessages(result);
         }
         return Result.success(result);
+    }
+
+    private void populateWorldAvatarFrames(List<WorldMessageDTO> messages) {
+        if (messages == null || messages.isEmpty()) return;
+        java.util.Set<Integer> senderIds = new java.util.HashSet<>();
+        for (WorldMessageDTO m : messages) {
+            if (m.getSenderId() != null) senderIds.add(m.getSenderId());
+        }
+        java.util.Map<Integer, String> frameMap = new java.util.HashMap<>();
+        for (Integer sid : senderIds) {
+            try {
+                AvatarFrame frame = avatarFrameMapper.selectCurrentFrameByUserId(sid);
+                if (frame != null) frameMap.put(sid, frame.getUrl());
+            } catch (Exception ignored) {}
+        }
+        for (WorldMessageDTO m : messages) {
+            m.setSenderAvatarFrame(frameMap.get(m.getSenderId()));
+        }
     }
 
     @Override

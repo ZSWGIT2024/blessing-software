@@ -1088,6 +1088,9 @@ const showUserDetail = (userId) => {
   if (!userId) return
   selectedUserId.value = userId
   showUserDetailModal.value = true
+  // 关闭私信窗口，避免与用户详情同时显示
+  activeChat.value = null
+  showChatModal.value = false
   // 关闭所有下拉菜单
   activeFriendMenuItem.value = null
   activeFollowingId.value = null

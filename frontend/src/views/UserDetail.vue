@@ -52,7 +52,7 @@
           <div class="exp-bar" v-if="userData.exp && userData.nextLevelExp">
             <div class="exp-progress" :style="{ width: expPercentage + '%' }"></div>
           </div>
-          <div class="coin-display" title="积分总额">💰:{{ userData.coinBalance || 0}}</div>
+          <div class="coin-display" title="电力总额">⚡️:{{ userData.coinBalance || 0}}</div>
           <div class="IP-tag">IP属地：
            <span class="IP-span">{{ userData.lastLoginLocation || '未知' }}</span></div>
         </div>
@@ -151,7 +151,7 @@
       @update:visible="handleChatVisibleChange" @close="closeChat" />
     <!-- 作品展示 -->
     <ContentDetail v-if="userData" :visible="showContentDetail" :userId="userData.id || friendId"
-      :username="userData.username" @close="showContentDetail = false" />
+      :username="userData.username" :isFriend="userData.isFriend" @close="showContentDetail = false" />
   </div>
 </template>
 
@@ -383,10 +383,10 @@ watch(() => props.friendId, (newVal) => {
 
 .avatar-frame {
   position: absolute;
-  top: -10px;
-  left: -10px;
-  width: 140px;
-  height: 140px;
+  top: 1px;
+  left: 1px;
+  width: 130px;
+  height: 130px;
   pointer-events: none;
   opacity: 0.8;
 }

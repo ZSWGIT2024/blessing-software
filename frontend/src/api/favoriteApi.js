@@ -20,3 +20,6 @@ export const batchDeleteFavorites = (ids) => request.post('/favorite/batch-delet
 
 // Media favorite toggle (via submit controller)
 export const toggleMediaFavorite = (id, userId) => request.post(`/submit/favorite/${id}`, { userId })
+
+// 聊天资源收藏（图片/视频，URL去重）
+export const toggleChatResource = (data) => request.post('/favorite/chat-resource', data)

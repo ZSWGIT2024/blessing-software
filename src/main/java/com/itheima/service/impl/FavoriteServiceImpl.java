@@ -93,6 +93,7 @@ public class FavoriteServiceImpl implements FavoriteService {
         }
 
         favoriteMapper.updateFolder(folder);
+        favoriteCacheService.evictFoldersCache(userId);
         log.info("用户 {} 更新了收藏夹: {}", userId, folderId);
         return favoriteMapper.selectFolderById(folderId);
     }
@@ -111,6 +112,7 @@ public class FavoriteServiceImpl implements FavoriteService {
 
         favoriteMapper.clearFolderByFolderId(folderId);
         favoriteMapper.deleteFolder(folderId, userId);
+        favoriteCacheService.evictAllFavoriteCache(userId);
         log.info("用户 {} 删除了收藏夹: {}", userId, folderId);
     }
 
@@ -226,11 +228,11 @@ public class FavoriteServiceImpl implements FavoriteService {
     }
 
     @Override
-    public List<Integer> getFavoriteMediaIds() {
+    public List<String> getFavoriteMediaIds() {
         Integer userId = getUserId();
-        List<Integer> cached = favoriteCacheService.getCachedFavoriteMediaIds(userId);
+        List<String> cached = favoriteCacheService.getCachedFavoriteMediaIds(userId);
         if (cached != null) return cached;
-        List<Integer> ids = favoriteMapper.selectUserFavoriteMediaIds(userId);
+        List<String> ids = favoriteMapper.selectUserFavoriteMediaIds(userId);
         favoriteCacheService.cacheFavoriteMediaIds(userId, ids);
         return ids;
     }

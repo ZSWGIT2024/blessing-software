@@ -3,23 +3,22 @@ package com.itheima.service.impl;
 import com.itheima.common.UserConstant;
 import com.itheima.mapper.CommentLikeMapper;
 import com.itheima.mapper.CommentMapper;
+import com.itheima.mapper.ReportMapper;
 import com.itheima.mapper.UserMapper;
 import com.itheima.pojo.Comment;
 import com.itheima.pojo.CommentLike;
+import com.itheima.pojo.Report;
 import com.itheima.pojo.User;
 import com.itheima.service.CommentService;
 import com.itheima.service.ExpService;
+import com.itheima.service.impl.SensitiveFilterService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Slf4j
 @Service
@@ -34,6 +33,10 @@ public class CommentServiceImpl implements CommentService {
 
     private final ExpService expService;
 
+    private final SensitiveFilterService sensitiveFilterService;
+
+    private final ReportMapper reportMapper;
+
     @Override
     @Transactional
     public Map<String, Object> addComment(Comment comment, User user, String ipAddress, String userAgent) {
@@ -43,7 +46,7 @@ public class CommentServiceImpl implements CommentService {
             // 设置评论信息
             comment.setUserId(user.getId());
             comment.setStatus("active");
-            comment.setAuditStatus("approved"); // 默认待审核
+            comment.setAuditStatus("pending");
             comment.setIpAddress(ipAddress);
             comment.setUserAgent(userAgent);
 
@@ -75,6 +78,15 @@ public class CommentServiceImpl implements CommentService {
                 }
             }
 
+            // 敏感词过滤
+            String filteredContent = sensitiveFilterService.filter(comment.getContent());
+            if (filteredContent == null) {
+                result.put("success", false);
+                result.put("message", "评论内容包含敏感词，请修改后重新发送");
+                return result;
+            }
+            comment.setContent(filteredContent);
+
             // 保存评论
             int insertResult = commentMapper.insert(comment);
             if (insertResult <= 0) {
@@ -83,8 +95,8 @@ public class CommentServiceImpl implements CommentService {
                 return result;
             }
 
-            // 增加用户经验（发表评论）
-            expService.addExperience(user.getId(), UserConstant.ExpAction.COMMENT,
+            // 增加用户经验+电力（发表评论）
+            Map<String, Object> expResult = expService.addExperience(user.getId(), UserConstant.ExpAction.COMMENT,
                     "发表评论: " + (comment.getContent().length() > 20 ?
                             comment.getContent().substring(0, 20) + "..." : comment.getContent()));
 
@@ -95,6 +107,11 @@ public class CommentServiceImpl implements CommentService {
             result.put("message", "评论发布成功");
             result.put("commentId", comment.getId());
             result.put("comment", comment);
+            result.put("expAdded", expResult.getOrDefault("expAdded", 0));
+            result.put("coinAdded", expResult.getOrDefault("coinAdded", 0));
+            if (Boolean.TRUE.equals(expResult.get("limitReached"))) {
+                result.put("limitReached", true);
+            }
 
         } catch (Exception e) {
             log.error("发表评论失败", e);
@@ -165,7 +182,7 @@ public class CommentServiceImpl implements CommentService {
     }
 
     @Override
-    public Map<String, Object> getMediaComments(Integer mediaId, Integer page, Integer size, Integer currentUserId) {
+    public Map<String, Object> getMediaComments(Integer mediaId, String mediaSource, Integer page, Integer size, Integer currentUserId) {
         Map<String, Object> result = new HashMap<>();
 
         if (page == null || page < 1) page = 1;
@@ -175,17 +192,17 @@ public class CommentServiceImpl implements CommentService {
 
         try {
             // 查询评论总数
-            Long total = commentMapper.countByMediaId(mediaId);
+            Long total = commentMapper.countByMediaId(mediaId, mediaSource);
             if (total == null) total = 0L;
 
             // 查询评论列表
-            List<Comment> comments = commentMapper.findByMediaId(mediaId, offset, size);
+            List<Comment> comments = commentMapper.findByMediaId(mediaId, mediaSource, offset, size);
 
             // 设置用户信息和点赞状态
             enrichCommentsWithUserInfo(comments, currentUserId);
 
             // 获取热门评论（前3条）
-            List<Comment> hotComments = commentMapper.findHotComments(mediaId, 3);
+            List<Comment> hotComments = commentMapper.findHotComments(mediaId, mediaSource, 3);
             if (!hotComments.isEmpty()) {
                 enrichCommentsWithUserInfo(hotComments, currentUserId);
             }
@@ -352,9 +369,13 @@ public class CommentServiceImpl implements CommentService {
             // 更新用户表的获赞数（评论的作者）
             userMapper.incrementLikedCount(comment.getUserId());
 
-            // 增加用户经验（收到点赞）
-            expService.addExperience(comment.getUserId(), UserConstant.ExpAction.LIKE_RECEIVED,
-                    "评论收到点赞");
+            // 点赞者获得经验（点赞评论仅经验无电力）
+            Map<String, Object> expResult = expService.addExperience(userId, UserConstant.ExpAction.COMMENT_LIKE,
+                    "点赞评论");
+            if (Boolean.TRUE.equals(expResult.get("success"))) {
+                result.put("expAdded", expResult.get("expAdded"));
+                result.put("coinAdded", expResult.get("coinAdded"));
+            }
 
             log.info("用户 {} 点赞评论: commentId={}", userId, commentId);
 
@@ -536,6 +557,15 @@ public class CommentServiceImpl implements CommentService {
                 return result;
             }
 
+            // 创建举报记录
+            Report report = new Report();
+            report.setReporterId(userId);
+            report.setTargetType("comment");
+            report.setTargetId(commentId);
+            report.setReason(reason);
+            report.setStatus("pending");
+            reportMapper.insert(report);
+
             log.info("用户 {} 举报评论: commentId={}, reason={}", userId, commentId, reason);
 
             result.put("success", true);
@@ -577,9 +607,11 @@ public class CommentServiceImpl implements CommentService {
                 return result;
             }
 
-            // 如果审核不通过，隐藏评论
+            // 根据审核结果更新评论状态
             if ("rejected".equals(auditStatus)) {
                 commentMapper.updateStatus(commentId, "hidden");
+            } else if ("approved".equals(auditStatus)) {
+                commentMapper.updateStatus(commentId, "active");
             }
 
             log.info("管理员 {} 审核评论: commentId={}, status={}", auditUserId, commentId, auditStatus);
@@ -680,29 +712,71 @@ public class CommentServiceImpl implements CommentService {
         try {
             // 从filters中获取参数
             Integer mediaId = (Integer) filters.get("mediaId");
+            String mediaSource = (String) filters.get("mediaSource");
             Integer userId = (Integer) filters.get("userId");
             String auditStatus = (String) filters.get("auditStatus");
             String status = (String) filters.get("status");
             String keyword = (String) filters.get("keyword");
 
+            // 查询总数
+            Long total = commentMapper.countByFilters(mediaId, mediaSource, userId, auditStatus, status, keyword);
+            if (total == null) total = 0L;
+
             // 查询评论列表
-            List<Comment> comments = commentMapper.findPageForAdmin(offset, size, mediaId, userId,
+            List<Comment> comments = commentMapper.findPageForAdmin(offset, size, mediaId, mediaSource, userId,
                     auditStatus, status, keyword);
 
             // 设置用户信息
             enrichCommentsWithUserInfo(comments, null);
 
-            // 这里需要实现统计总数的方法，暂时返回简单结果
+            // 计算总页数
+            int totalPages = (int) Math.ceil((double) total / size);
+
             result.put("success", true);
             result.put("page", page);
             result.put("size", size);
-            result.put("total", comments.size());
+            result.put("total", total);
+            result.put("totalPages", totalPages);
             result.put("comments", comments);
 
         } catch (Exception e) {
             log.error("获取管理员评论列表失败", e);
             result.put("success", false);
             result.put("message", "获取评论列表失败: " + e.getMessage());
+        }
+
+        return result;
+    }
+
+    @Override
+    public Map<String, Object> getCommentStatistics() {
+        Map<String, Object> result = new HashMap<>();
+
+        try {
+            Map<String, Object> stats = commentMapper.getCommentStatistics();
+            if (stats == null) {
+                stats = new HashMap<>();
+            }
+
+            // 安全转换 BigDecimal/Long -> Integer
+            stats.putIfAbsent("total", 0L);
+            stats.putIfAbsent("pendingAudit", 0L);
+            stats.putIfAbsent("reported", 0L);
+            stats.putIfAbsent("top", 0L);
+            stats.putIfAbsent("hidden", 0L);
+            stats.putIfAbsent("todayNew", 0L);
+
+            result.put("success", true);
+            result.put("totalComments", stats.get("total"));
+            result.put("pendingAudit", stats.get("pendingAudit"));
+            result.put("reported", stats.get("reported"));
+            result.put("top", stats.get("top"));
+            result.put("hidden", stats.get("hidden"));
+            result.put("todayNew", stats.get("todayNew"));
+        } catch (Exception e) {
+            log.error("获取评论统计信息失败", e);
+            result.put("success", false);
+            result.put("message", "获取统计信息失败: " + e.getMessage());
         }
 
         return result;

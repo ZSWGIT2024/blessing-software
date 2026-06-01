@@ -1,5 +1,4 @@
 // src/utils/websocket.js
-import { ElMessage } from 'element-plus'
 
 class WebSocketService {
     constructor() {
@@ -29,8 +28,10 @@ class WebSocketService {
         this.token = token
         this.isConnecting = true
 
-        // 构建 WebSocket URL - 根据您的后端地址修改
-        const wsUrl = `ws://localhost:8080/ws/chat?userId=${userId}&token=${token}`
+        // 构建 WebSocket URL - 自动适配当前域名和协议（ws/wss）
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+        const host = window.location.host
+        const wsUrl = `${protocol}//${host}/ws/chat?userId=${userId}&token=${token}`
         
         try {
             this.ws = new WebSocket(wsUrl)
@@ -131,6 +132,7 @@ class WebSocketService {
                     senderId: data.senderId,
                     senderName: data.senderName,
                     senderAvatar: data.senderAvatar,
+                    senderAvatarFrame: data.senderAvatarFrame,
                     content: data.content,
                     contentType: data.contentType,
                     extraData: data.extraData,
@@ -144,6 +146,7 @@ class WebSocketService {
                     senderId: data.senderId,
                     senderName: data.senderName,
                     senderAvatar: data.senderAvatar,
+                    senderAvatarFrame: data.senderAvatarFrame,
                     content: data.content,
                     contentType: data.contentType,
                     extraData: data.extraData,
@@ -312,7 +315,6 @@ class WebSocketService {
     handleReconnect() {
         if (this.reconnectAttempts >= this.maxReconnectAttempts) {
             console.error('WebSocket 重连次数已达上限')
-            ElMessage.error('连接失败，请刷新页面重试')
             return
         }
 

@@ -1,5 +1,6 @@
 package com.itheima.controller;
 
+import com.itheima.annotation.RequireAdmin;
 import com.itheima.common.UserConstant;
 import com.itheima.mapper.UserMapper;
 import com.itheima.pojo.Result;
@@ -38,7 +39,7 @@ public class UserPointsController {
     private final UserMapper userMapper;
 
     /**
-     * 获取用户积分余额
+     * 获取用户电力余额
      */
     @GetMapping("/balance")
     public Result<Integer> getCoinBalance() {
@@ -50,7 +51,7 @@ public class UserPointsController {
     }
 
     /**
-     * 获取积分流水记录
+     * 获取电力流水记录
      */
     @GetMapping("/records")
     public Result<Object> getPointsRecords(
@@ -64,7 +65,7 @@ public class UserPointsController {
     }
 
     /**
-     * 积分赚取记录（如完成任务等）
+     * 电力赚取记录（如完成任务等）
      */
     @PostMapping("/earn")
     public Result<Map<String, Object>> earnPoints(
@@ -85,30 +86,36 @@ public class UserPointsController {
     }
 
     /**
-     * 积分消费
+     * 电力消费
      */
     @PostMapping("/spend")
     public Result<Map<String, Object>> spendPoints(
             @RequestParam @Min(1) Integer amount,
             @RequestParam String businessType,
             @RequestParam(required = false) Integer businessId,
-            @RequestParam String description) {
+            @RequestParam String description,
+            @RequestParam(required = false) Integer mediaId,
+            @RequestParam(required = false) String mediaSource,
+            @RequestParam(required = false) String mediaType,
+            @RequestParam(required = false) Integer ownerId,
+            @RequestParam(required = false) String mediaTitle) {
         Map<String, Object> claims = ThreadLocalUtil.get();
         Integer userId = (Integer) claims.get("id");
 
         try {
             Map<String, Object> result = userPointsService.spendPoints(userId, amount,
-                    businessType, businessId, description);
+                    businessType, businessId, description, mediaId, mediaSource, mediaType,
+                    ownerId, mediaTitle);
             return Result.success(result);
         } catch (RuntimeException e) {
             return Result.error(e.getMessage());
         } catch (Exception e) {
-            return Result.error("积分消费失败: " + e.getMessage());
+            return Result.error("电力消费失败: " + e.getMessage());
         }
     }
 
     /**
-     * 获取今日已获取积分
+     * 获取今日已获取电力
      */
     @GetMapping("/today-earned")
     public Result<Integer> getTodayEarned() {
@@ -120,7 +127,7 @@ public class UserPointsController {
     }
 
     /**
-     * 获取积分统计
+     * 获取电力统计
      */
     @GetMapping("/statistics")
     public Result<Map<String, Long>> getStatistics() {
@@ -132,7 +139,7 @@ public class UserPointsController {
     }
 
     /**
-     * 检查积分是否足够
+     * 检查电力是否足够
      */
     @GetMapping("/check-enough")
     public Result<Boolean> checkEnoughPoints(@RequestParam @Min(1) Integer requiredAmount) {
@@ -147,7 +154,7 @@ public class UserPointsController {
     // 在UserPointsController中添加以下方法：
 
     /**
-     * 根据交易类型查询积分流水
+     * 根据交易类型查询电力流水
      */
     @GetMapping("/records/type/{transactionType}")
     public Result<List<UserPoints>> getRecordsByType(@PathVariable String transactionType) {
@@ -159,7 +166,7 @@ public class UserPointsController {
     }
 
     /**
-     * 根据业务类型查询积分流水
+     * 根据业务类型查询电力流水
      */
     @GetMapping("/records/business/{businessType}")
     public Result<List<UserPoints>> getRecordsByBusinessType(@PathVariable String businessType) {
@@ -171,7 +178,7 @@ public class UserPointsController {
     }
 
     /**
-     * 获取最近的积分记录
+     * 获取最近的电力记录
      */
     @GetMapping("/records/latest")
     public Result<UserPoints> getLatestRecord() {
@@ -183,7 +190,7 @@ public class UserPointsController {
     }
 
     /**
-     * 获取本月积分收入
+     * 获取本月电力收入
      */
     @GetMapping("/monthly-earned")
     public Result<Integer> getMonthlyEarned() {
@@ -195,7 +202,7 @@ public class UserPointsController {
     }
 
     /**
-     * 获取本周积分消费
+     * 获取本周电力消费
      */
     @GetMapping("/weekly-spent")
     public Result<Integer> getWeeklySpent() {
@@ -204,6 +211,75 @@ public class UserPointsController {
 
         Integer weeklySpent = userPointsService.getWeeklySpent(userId);
         return Result.success(weeklySpent);
+    }
+
+    /** 获取今日各业务类型执行次数 */
+    @GetMapping("/today-counts")
+    public Result<Map<String, Integer>> getTodayActionCounts() {
+        Map<String, Object> claims = ThreadLocalUtil.get();
+        Integer userId = (Integer) claims.get("id");
+        return Result.success(userPointsService.getTodayActionCounts(userId));
+    }
+
+    // ===== 管理员接口 =====
+
+    /** 管理员：积分流水每日汇总 */
+    @RequireAdmin
+    @GetMapping("/admin/daily-summary")
+    public Result<List<Map<String, Object>>> getDailySummary(
+            @RequestParam(defaultValue = "30") int days) {
+        String startDate = java.time.LocalDate.now().minusDays(days).toString();
+        return Result.success(userPointsService.getDailySummary(startDate));
+    }
+
+    /** 管理员：下载统计 */
+    @RequireAdmin
+    @GetMapping("/admin/download-stats")
+    public Result<List<Map<String, Object>>> getDownloadStats(
+            @RequestParam(defaultValue = "30") int days) {
+        String startDate = java.time.LocalDate.now().minusDays(days).toString();
+        return Result.success(userPointsService.getDownloadStats(startDate));
+    }
+
+    /** 管理员：所有积分交易记录 */
+    @RequireAdmin
+    @GetMapping("/admin/transactions")
+    public Result<List<Map<String, Object>>> getAllTransactions(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return Result.success(userPointsService.getAllTransactions(page, size));
+    }
+
+    /** 记录下载事件（免费/VIP下载不扣电力，仅追踪统计） */
+    @PostMapping("/record-download")
+    public Result<Map<String, Object>> recordDownload(
+            @RequestParam String downloadType,
+            @RequestParam Integer mediaId,
+            @RequestParam String mediaSource,
+            @RequestParam String mediaType,
+            @RequestParam String description) {
+        Map<String, Object> claims = ThreadLocalUtil.get();
+        Integer userId = (Integer) claims.get("id");
+        return Result.success(userPointsService.recordDownload(userId, downloadType,
+                mediaId, mediaSource, mediaType, description));
+    }
+
+    /** 电力消费（支持extraData） */
+    @PostMapping("/spend-with-extra")
+    public Result<Map<String, Object>> spendPointsWithExtra(
+            @RequestParam @Min(1) Integer amount,
+            @RequestParam String businessType,
+            @RequestParam(required = false) Integer businessId,
+            @RequestParam String description,
+            @RequestBody(required = false) Map<String, Object> extraData) {
+        Map<String, Object> claims = ThreadLocalUtil.get();
+        Integer userId = (Integer) claims.get("id");
+        try {
+            return Result.success(userPointsService.spendPointsWithExtra(userId, amount,
+                    businessType, businessId, description, extraData));
+        } catch (RuntimeException e) {
+            return Result.error(e.getMessage());
+        }
     }
 
 }

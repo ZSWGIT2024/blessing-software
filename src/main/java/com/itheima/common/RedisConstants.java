@@ -54,6 +54,14 @@ public class RedisConstants {
     public static final String EMOJI_PACK_ITEMS_KEY = "emoji:pack_items:%d";
 
     // ==================== 频率限制 / 系统 ====================
+    /** Layer 1: IP 限流 key */
+    public static final String RATE_LIMIT_IP_KEY = "rate:ip:%s:%s";
+    /** Layer 1: 用户ID 限流 key */
+    public static final String RATE_LIMIT_USER_KEY = "rate:user:%d:%s";
+    /** Layer 2: 接口级限流 key（endpoint + identity） */
+    public static final String RATE_LIMIT_ENDPOINT_KEY = "rate:endpoint:%s:%s";
+    /** @deprecated 旧格式，保留兼容 WebSocket 路径 */
+    @Deprecated
     public static final String RATE_LIMIT_KEY = "rate:limit:%s:%d";
     public static final String SENSITIVE_WORDS_KEY = "system:sensitive_words";
 

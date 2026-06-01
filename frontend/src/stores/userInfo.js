@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { useTokenStore } from '@/stores/token'
 import request from '@/utils/requests'
 import websocketService from '@/utils/websocket'
+import { getCurrentFrame } from '@/api/avatarFrame'
 import * as socialApi from '@/api/socialApi'
 
 
@@ -520,12 +521,20 @@ const adminRole = ref(false)//是否管理员
             return
         }
         try {
-            const res = await request.get('/user/userInfo')
-            if (res.code === 0 && res.data) {
-                const data = res.data
+            const [userResult, frameResult] = await Promise.allSettled([
+                request.get('/user/userInfo'),
+                getCurrentFrame()
+            ])
+            const userRes = userResult.status === 'fulfilled' ? userResult.value : null
+            if (userRes?.code === 0 && userRes.data) {
+                const data = userRes.data
+                const frameRes = frameResult.status === 'fulfilled' ? frameResult.value : null
+                if (frameRes?.code === 0 && frameRes.data) {
+                    data.avatarFrame = frameRes.data.url
+                }
                 localStorage.setItem('userInfo', JSON.stringify(data));
                 currentUser.value = data
-                
+
                 if (data.id && tokenStore.accessToken) {
                     initWebSocket(data.id, tokenStore.accessToken)
                 }

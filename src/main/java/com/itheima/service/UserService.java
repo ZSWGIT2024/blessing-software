@@ -58,7 +58,7 @@ public interface UserService {
     boolean updateUserVip(Integer id, Integer vipType, LocalDateTime expireTime);
 
     /**
-     * 更新用户积分余额
+     * 更新用户电力余额
      */
     boolean updateCoinBalance(Integer id, Integer coinBalance);
 
@@ -100,5 +100,10 @@ public interface UserService {
      * @return {available: bool, message: str}
      */
     Map<String, Object> checkUsernameAvailability(String username, Integer excludeUserId);
+
+    /**
+     * 注销账号（软删除，设置状态为deleted）
+     */
+    void deleteAccount(Integer userId);
 
 }

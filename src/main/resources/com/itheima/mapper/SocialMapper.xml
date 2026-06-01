@@ -114,4 +114,15 @@
 
     <!-- 其他现有方法保持不变 -->
 
+    <!-- 动态更新好友关系 -->
+    <update id="updateFriendRelation">
+        UPDATE friend_relation
+        <set>
+            <if test="groupName != null">group_name = #{groupName},</if>
+            <if test="relationType != null">relation_type = #{relationType},</if>
+            update_time = NOW()
+        </set>
+        WHERE user_id = #{userId} AND friend_id = #{friendId}
+    </update>
+
 </mapper>

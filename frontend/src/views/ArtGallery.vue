@@ -85,16 +85,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (1).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'left'
-  },
-  {
-    id: 2,
-    title: '加藤惠',
-    artist: '未知艺术家',
-    image: '/images/路人女主的养成方法 (2).jpg',
-    category: '二次元',
-    description: '路人女主的养成方法',
-    wall: 'left'
+    wall: 'left',
+    local: true
   },
   {
     id: 3,
@@ -103,7 +95,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (3).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'left'
+    wall: 'left',
+    local: true
   },
   {
     id: 4,
@@ -112,7 +105,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (4).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'left'
+    wall: 'left',
+    local: true
   },
   {
     id: 5,
@@ -121,7 +115,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (5).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'left'
+    wall: 'left',
+    local: true
   },
   {
     id: 6,
@@ -130,7 +125,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (6).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'left'
+    wall: 'left',
+    local: true
   },
   {
 
@@ -140,7 +136,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (7).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'left'
+    wall: 'left',
+    local: true
   },
   {
     id: 8,
@@ -149,7 +146,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (8).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'left'
+    wall: 'left',
+    local: true
   },
   {
     id: 9,
@@ -158,7 +156,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (9).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'left'
+    wall: 'left',
+    local: true
   },
   {
     id: 10,
@@ -167,7 +166,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (10).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'left'
+   wall: 'left',
+    local: true
   },
   {
     id: 11,
@@ -176,7 +176,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (11).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'left'
+    wall: 'left',
+    local: true
   },
   {
     id: 12,
@@ -185,7 +186,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (12).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'left'
+    wall: 'left',
+    local: true
   }, {
     id: 13,
     title: '加藤惠',
@@ -193,7 +195,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (13).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'left'
+    wall: 'left',
+    local: true
   },
   {
     id: 14,
@@ -202,7 +205,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (14).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'left'
+   wall: 'left',
+    local: true
   },
   {
     id: 15,
@@ -211,7 +215,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (15).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'left'
+    wall: 'left',
+    local: true
   },
   {
     id: 16,
@@ -220,7 +225,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (16).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'right'
+    wall: 'right',
+    local: true
 
   }, {
     id: 17,
@@ -229,16 +235,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (17).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'right'
-  },
-  {
-    id: 18,
-    title: '加藤惠',
-    artist: '未知艺术家',
-    image: '/images/路人女主的养成方法 (18).jpg',
-    category: '二次元',
-    description: '路人女主的养成方法',
-    wall: 'right'
+    wall: 'right',
+    local: true
   },
   {
     id: 19,
@@ -247,7 +245,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (19).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'right'
+    wall: 'right',
+    local: true
   },
   {
     id: 20,
@@ -256,7 +255,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (20).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'right'
+    wall: 'right',
+    local: true
   },
   {
     id: 21,
@@ -265,7 +265,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (21).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'right'
+    wall: 'right',
+    local: true
   },
   {
     id: 22,
@@ -274,7 +275,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (22).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'right'
+    wall: 'right',
+    local: true
   },
   {
     id: 23,
@@ -283,7 +285,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (23).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'right'
+    wall: 'right',
+    local: true
   }, {
     id: 24,
     title: '加藤惠',
@@ -291,7 +294,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (24).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'right'
+   wall: 'right',
+    local: true
   },
   {
     id: 25,
@@ -300,7 +304,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (25).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'right'
+    wall: 'right',
+    local: true
   },
   {
     id: 26,
@@ -309,7 +314,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (26).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'right'
+    wall: 'right',
+    local: true
   },
   {
     id: 27,
@@ -318,7 +324,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (27).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'right'
+   wall: 'right',
+    local: true
   },
   {
     id: 28,
@@ -327,7 +334,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (28).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'right'
+    wall: 'right',
+    local: true
   },
   {
     id: 29,
@@ -336,7 +344,8 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (29).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-    wall: 'right'
+    wall: 'right',
+    local: true
   }
 
 ])
@@ -596,5 +605,150 @@ const goBack = () => {
   font-family: 'Courier New', Courier, monospace;
 
 
+}
+
+/* ========== 平板设备适配（601px - 1024px）========== */
+@media (min-width: 601px) and (max-width: 1024px) {
+  .gallery-container {
+    padding: 15px;
+  }
+
+  /* 侧边栏平板适配：缩小宽度 */
+  .sidebar {
+    width: 150px;
+    padding: 15px 0;
+  }
+
+  .nav-item {
+    padding: 12px 18px;
+    font-size: 14px;
+  }
+
+  /* 返回按钮平板适配 */
+  .back-button {
+    top: 15px;
+    left: 165px;
+    padding: 8px 12px;
+    font-size: 0.65rem;
+  }
+
+  /* 排序按钮平板适配 */
+  .sort-options {
+    top: 15px;
+    right: 15px;
+    gap: 6px;
+  }
+
+  .sort-btn {
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+
+  /* 画廊主体平板适配 */
+  .gallery-hall {
+    width: 92%;
+    max-width: 100%;
+    padding-top: 50px;
+    margin-left: 155px;
+    flex-wrap: wrap;
+  }
+
+  /* 走廊平板适配：缩小宽度 */
+  .gallery-corridor {
+    width: 20%;
+    min-width: 100px;
+  }
+
+  .gallery-corridor .scrollBox h3 {
+    width: 30px;
+    font-size: 1.6rem;
+    line-height: 40px;
+  }
+
+  /* 画墙平板适配 */
+  .gallery-wall {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 16px;
+    padding: 12px;
+  }
+}
+
+/* ========== 小屏平板/大屏手机适配（max-width: 768px）========== */
+@media (max-width: 768px) {
+  .gallery-container {
+    padding: 10px;
+  }
+
+  .sidebar {
+    width: 100%;
+    height: auto;
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 8px 0;
+    border-right: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+  }
+
+  .nav-item {
+    padding: 8px 15px;
+    margin: 2px 0;
+    font-size: 13px;
+    display: inline-block;
+  }
+
+  .nav-item:hover {
+    transform: translateX(0) translateY(-2px);
+  }
+
+  .back-button {
+    position: relative;
+    top: auto;
+    left: auto;
+    margin: 8px auto;
+    display: inline-flex;
+  }
+
+  .sort-options {
+    position: relative;
+    top: auto;
+    right: auto;
+    justify-content: center;
+    margin: 8px 0;
+  }
+
+  .gallery-hall {
+    width: 100%;
+    margin-left: 0;
+    padding-top: 10px;
+    flex-direction: column;
+  }
+
+  .gallery-wall {
+    width: 100%;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    padding: 10px;
+  }
+
+  .gallery-corridor {
+    width: 100%;
+    min-height: 80px;
+    border-radius: 15px;
+    margin: 10px 0;
+  }
+
+  .gallery-corridor .scrollBox h3 {
+    width: auto;
+    font-size: 1.2rem;
+    line-height: 1.4;
+    position: relative;
+    top: auto;
+    left: auto;
+    transform: none;
+    padding: 10px;
+    text-align: center;
+  }
 }
 </style>

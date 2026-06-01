@@ -1,5 +1,6 @@
 package com.itheima.controller;
 
+import com.itheima.annotation.RateLimit;
 import com.itheima.pojo.Result;
 import com.itheima.pojo.UserFeedback;
 import com.itheima.service.FeedbackService;
@@ -51,6 +52,7 @@ public class FeedbackController {
 
     /** 提交反馈 */
     @PostMapping
+    @RateLimit(key = "feedback", limit = 5, windowSeconds = 3600, message = "反馈提交过于频繁，请稍后再试")
     public Result submit(@RequestBody UserFeedback feedback) {
         Map<String, Object> claims = ThreadLocalUtil.get();
         Integer userId = (Integer) claims.get("id");

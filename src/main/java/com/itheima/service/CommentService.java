@@ -26,7 +26,7 @@ public interface CommentService {
     /**
      * 获取作品评论列表
      */
-    Map<String, Object> getMediaComments(Integer mediaId, Integer page, Integer size, Integer currentUserId);
+    Map<String, Object> getMediaComments(Integer mediaId, String mediaSource, Integer page, Integer size, Integer currentUserId);
 
     /**
      * 获取评论详情
@@ -87,4 +87,9 @@ public interface CommentService {
      * 管理员：获取评论列表（用于审核）
      */
     Map<String, Object> getCommentListForAdmin(Integer page, Integer size, Map<String, Object> filters);
+
+    /**
+     * 管理员：获取评论统计信息
+     */
+    Map<String, Object> getCommentStatistics();
 }

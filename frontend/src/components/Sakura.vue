@@ -264,7 +264,7 @@ const CustomIcon = (props) => {
     'trophy': '🏆',       // 可以替换为你的自定义图标或Unicode
     'medal': '🏅',       // 可以替换为你的自定义图标或Unicode
     'gem': '💎',       // 可以替换为你的自定义图标或Unicode
-    'coin': '💰',       // 可以替换为你的自定义图标或Unicode
+    'coin': '⚡️',       // 可以替换为你的自定义图标或Unicode
     'bomb': '💣',       // 可以替换为你的自定义图标或Unicode
     'skull': '💀',       // 可以替换为你的自定义图标或Unicode
     'ghost': '👻',       // 可以替换为你的自定义图标或Unicode

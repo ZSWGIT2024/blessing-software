@@ -69,15 +69,7 @@ public interface SocialMapper {
     int insertFriendRelation(FriendRelation relation);
 
 
-    @Update("<script>" +
-            "UPDATE friend_relation " +
-            "<set>" +
-            "   <if test='groupName != null'>group_name = #{groupName},</if>" +
-            "   <if test='relationType != null'>relation_type = #{relationType},</if>" +
-            "   update_time = NOW()" +
-            "</set>" +
-            "WHERE user_id = #{userId} AND friend_id = #{friendId}" +
-            "</script>")
+    // 动态更新好友关系 —— XML: SocialMapper.xml
     int updateFriendRelation(FriendRelation relation);
 
     @Update("UPDATE friend_relation SET remark = #{remark}, update_time = NOW() " +

@@ -126,23 +126,4 @@ public class Md5Util {
             return salt;
         }
     }
-
-    // 测试示例
-    public static void main(String[] args) {
-        // 测试不带盐值的MD5加密
-        String password = "123456";
-        String encrypted = md5Encrypt(password);
-        System.out.println("原始密码: " + password);
-        System.out.println("MD5加密: " + encrypted);
-        System.out.println("验证结果: " + verify(password, encrypted));
-
-        System.out.println("====================================");
-
-        // 测试带盐值的MD5加密
-        PasswordSalt passwordSalt = generateSaltedPassword(password);
-        System.out.println("加盐加密密码: " + passwordSalt.getPassword());
-        System.out.println("盐值: " + passwordSalt.getSalt());
-        System.out.println("加盐验证结果: " +
-                verifyWithSalt(password, passwordSalt.getPassword(), passwordSalt.getSalt()));
-    }
 }

@@ -111,8 +111,7 @@ public class FavoriteCacheService {
 
     // ==================== 收藏媒体 ID 集合缓存 ====================
 
-    @SuppressWarnings("unchecked")
-    public void cacheFavoriteMediaIds(Integer userId, List<Integer> mediaIds) {
+    public void cacheFavoriteMediaIds(Integer userId, List<String> mediaIds) {
         String key = String.format(RedisConstants.FAVORITE_MEDIA_IDS_KEY, userId);
         try {
             redisUtil.set(key, mediaIds, jitter(RedisConstants.FAVORITE_IDS_TTL), TimeUnit.MINUTES);
@@ -122,11 +121,11 @@ public class FavoriteCacheService {
     }
 
     @SuppressWarnings("unchecked")
-    public List<Integer> getCachedFavoriteMediaIds(Integer userId) {
+    public List<String> getCachedFavoriteMediaIds(Integer userId) {
         String key = String.format(RedisConstants.FAVORITE_MEDIA_IDS_KEY, userId);
         try {
             Object obj = redisUtil.get(key);
-            if (obj instanceof List) return (List<Integer>) obj;
+            if (obj instanceof List) return (List<String>) obj;
         } catch (Exception e) {
             log.error("读取收藏媒体ID缓存失败 userId:{}", userId, e);
         }

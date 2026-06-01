@@ -70,4 +70,16 @@ public interface UserExpRecordMapper {
     @Select("SELECT * FROM user_exp_record WHERE user_id = #{userId} " +
             "ORDER BY create_time DESC LIMIT 10")
     List<UserExpRecord> findRecent(@Param("userId") Integer userId);
+
+    /** 获取今日各行为类型的执行次数 */
+    @Select("SELECT action_type, COUNT(*) as cnt FROM user_exp_record " +
+            "WHERE user_id = #{userId} AND DATE(create_time) = CURDATE() " +
+            "GROUP BY action_type")
+    List<Map<String, Object>> countGroupedByActionToday(@Param("userId") Integer userId);
+
+    /** 统计用户某行为的历史总次数（不限时间，用于一次性奖励判断） */
+    @Select("SELECT COUNT(*) FROM user_exp_record " +
+            "WHERE user_id = #{userId} AND action_type = #{actionType}")
+    Integer countByActionAllTime(@Param("userId") Integer userId,
+                                 @Param("actionType") String actionType);
 }

@@ -141,6 +141,8 @@ A<template>
       :images="filteredImageList" 
       :current-index="currentIndex" 
       @close="closeLightbox"
+      @deleted="handleMediaDeleted"
+      @updated="handleMediaUpdated"
       @change-image="newIndex => currentIndex = newIndex" 
     />
 
@@ -149,14 +151,17 @@ A<template>
       v-if="showVideoPlayer && currentVideo" 
       :show="showVideoPlayer" 
       :video="currentVideo"
-      @close="showVideoPlayer = false" 
+      @close="showVideoPlayer = false"
+      @deleted="handleMediaDeleted"
+      @updated="handleMediaUpdated"
+      @like-updated="handleLikeUpdated"
     />
 
- <!-- 上传组件 -->
-    <UserUploads 
-      v-if="showUploadModal" 
-      @close="showUploadModal = false" 
-      @upload-success="handleUploadSuccess" 
+ <!-- AI作品上传组件（非直传，后端提取元数据分辨率） -->
+    <AIWorksUploads
+      v-if="showUploadModal"
+      @close="showUploadModal = false"
+      @upload-success="handleUploadSuccess"
     />
     
     <!-- 加载状态 -->
@@ -199,7 +204,7 @@ import { useTokenStore } from '@/stores/token'
 import ArtFrame from './ArtFrame.vue'
 import Lightbox from './Lightbox.vue'
 import VideoModal from './VideoModal.vue'
-import UserUploads from './UserUploads.vue'
+import AIWorksUploads from './AIWorksUploads.vue'
 import { getMediaListService } from '@/api/media'
 import { ElMessage } from 'element-plus'
 
@@ -279,7 +284,7 @@ const uploadAIArt = () => {
   }
 }
 
-// 上传成功处理（保持原样，新增作品放在第一页）
+// 上传成功处理（非直传 batch-upload 返回完整 MediaVO，已含后端提取的分辨率）
 const getRandomWall = () => Math.random() > 0.5 ? 'left' : 'right'
 
 const handleUploadSuccess = (newMedia) => {
@@ -287,6 +292,7 @@ const handleUploadSuccess = (newMedia) => {
 
   newMedias.forEach(media => {
     mediaList.value = [{
+      _src: 'media',
       id: media.id,
       title: media.filename,
       artist: userStore.currentUser.username || '匿名用户',
@@ -297,14 +303,14 @@ const handleUploadSuccess = (newMedia) => {
       category: media.category,
       wall: getRandomWall(),
       likes: 0,
-      liked: media.isLiked,
+      liked: media.liked,
       viewCount: 0,
-      mediaType: media.mediaType,
+      mediaType: media.mediaType || 'image',
       fileSize: media.fileSize,
       height: media.height,
       width: media.width,
       duration: media.duration,
-      resolution: media.resolution,
+      resolution: `${media.height || 0}x${media.width || 0}`,
       uploadTime: media.uploadTime,
       userId: media.userId,
       isPublic: media.isPublic,
@@ -413,6 +419,7 @@ const fetchMediaList = async () => {
       
       // 转换API数据为前端需要的格式
       mediaList.value = (response.data?.items || []).map(item => ({
+        _src: 'media',
         id: item.id,
         title: item.filename,
         artist: item.username || 'AI创作者',
@@ -424,7 +431,8 @@ const fetchMediaList = async () => {
         tags: item.tags,
         wall: Math.random() > 0.5 ? 'left' : 'right',
         likes: item.likeCount || 0,
-        liked: item.isLiked,
+        liked: item.liked,
+        favorited: item.favorited,
         viewCount: item.viewCount || 0,
         mediaType: item.mediaType || 'image',
         fileSize: item.fileSize,
@@ -521,6 +529,33 @@ const openLightbox = (media) => {
 
 const closeLightbox = () => {
   showLightbox.value = false
+}
+
+/** Lightbox中删除作品后从列表中移除 */
+const handleMediaDeleted = (deletedId) => {
+  mediaList.value = mediaList.value.filter(item => item.id !== deletedId)
+  totalItems.value = Math.max(0, totalItems.value - 1)
+  nextTick(() => rearrangeMasonry())
+}
+
+/** Lightbox中编辑作品后更新列表中对应项 */
+const handleMediaUpdated = (updatedData) => {
+  const item = mediaList.value.find(i => i.id === updatedData.id)
+  if (item) {
+    if (updatedData.title) item.title = updatedData.title
+    if (updatedData.filename) item.filename = updatedData.filename
+    if (updatedData.description) item.description = updatedData.description
+    if (updatedData.isPublic !== undefined) item.isPublic = updatedData.isPublic
+  }
+}
+
+/** 点赞状态同步到mediaList */
+const handleLikeUpdated = (data) => {
+  const item = mediaList.value.find(i => i.id === data.id)
+  if (item) {
+    if (data.liked !== undefined) item.liked = data.liked
+    if (data.likeCount !== undefined) item.likeCount = data.likeCount
+  }
 }
 
 // 改变排序方式
@@ -1244,5 +1279,147 @@ onBeforeUnmount(() => {
   opacity: 0.2;
   z-index: 0;
   pointer-events: none;
+}
+
+/* ========== 平板设备适配（601px - 1024px）========== */
+@media (min-width: 601px) and (max-width: 1024px) {
+  .gallery-container {
+    padding: 3px;
+  }
+
+  .gallery-header {
+    margin-top: 100px;
+  }
+
+  .gallery-title {
+    font-size: 2.4rem;
+    letter-spacing: 1px;
+  }
+
+  .gallery-subtitle {
+    font-size: 1.1rem;
+  }
+
+  /* 顶部操作栏平板适配 */
+  .top-options {
+    width: 94%;
+    max-width: 100%;
+    padding: 10px 18px;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .search-container {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+
+  .search-input {
+    font-size: 14px;
+    padding: 10px 16px;
+  }
+
+  .search-button {
+    padding: 10px 20px;
+    font-size: 14px;
+  }
+
+  .right-actions {
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .type-select {
+    padding: 10px 35px 10px 16px;
+    font-size: 13px;
+  }
+
+  .sort-btn {
+    padding: 8px 16px;
+    font-size: 13px;
+  }
+
+  .ai-generate-button {
+    padding: 10px 20px;
+    font-size: 14px;
+  }
+
+  .back-button {
+    top: 20px;
+    left: 20px;
+    padding: 10px 16px;
+    font-size: 13px;
+  }
+
+  /* 瀑布流平板适配 */
+  .masonry-grid {
+    gap: 14px;
+    padding: 0 12px;
+  }
+
+  .masonry-column {
+    gap: 14px;
+  }
+
+  /* 分页平板适配 */
+  .page-info {
+    font-size: 14px;
+  }
+
+  .pagination {
+    gap: 10px;
+    padding: 15px;
+    flex-wrap: wrap;
+  }
+
+  .page-btn {
+    padding: 8px 18px;
+    font-size: 13px;
+  }
+
+  .page-number {
+    min-width: 34px;
+    height: 34px;
+    font-size: 13px;
+  }
+
+  .page-jump {
+    gap: 6px;
+    margin: 0 8px;
+  }
+
+  .jump-text {
+    font-size: 12px;
+  }
+
+  .jump-input {
+    width: 48px;
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+
+  .ai-tip {
+    bottom: 15px;
+    font-size: 12px;
+    padding: 8px 18px;
+  }
+
+  .loading {
+    padding: 40px 20px;
+  }
+
+  .empty-state {
+    padding: 40px 20px;
+  }
+
+  .empty-icon {
+    font-size: 3.2rem;
+  }
+
+  .empty-state p {
+    font-size: 1rem;
+  }
 }
 </style>
