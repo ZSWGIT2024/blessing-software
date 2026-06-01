@@ -8,6 +8,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+import java.util.Map;
+
 import java.util.Map;
 
 @RestController
@@ -60,7 +63,7 @@ public class ExpController {
         if (Boolean.TRUE.equals(result.get("success"))) {
             return Result.success(result);
         } else {
-            return Result.error((String) result.get("message"));
+            return Result.error((String) result.getOrDefault("message", "操作失败"));
         }
     }
 
@@ -146,9 +149,9 @@ public class ExpController {
         Map<String, Object> claims = ThreadLocalUtil.get();
         Integer userId = (Integer) claims.get("id");
 
-        String description = String.format("收到用户 %d 对作品 %d 的点赞", fromUserId, mediaId);
+        String description = String.format("用户 %d 对作品 %d 点赞", fromUserId, mediaId);
         Map<String, Object> result = expService.addExperience(userId,
-                UserConstant.ExpAction.LIKE_RECEIVED, description);
+                UserConstant.ExpAction.LIKE_SENDED, description);
 
         if (Boolean.TRUE.equals(result.get("success"))) {
             return Result.success(result);
@@ -173,5 +176,13 @@ public class ExpController {
         } else {
             return Result.error((String) result.get("message"));
         }
+    }
+
+    /** 获取今日每日行为统计（用于前端展示） */
+    @GetMapping("/today-daily-stats")
+    public Result<List<Map<String, Object>>> getTodayDailyStats() {
+        Map<String, Object> claims = ThreadLocalUtil.get();
+        Integer userId = (Integer) claims.get("id");
+        return Result.success(expService.getTodayDailyStats(userId));
     }
 }

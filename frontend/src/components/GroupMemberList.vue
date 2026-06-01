@@ -12,7 +12,7 @@
         <div class="member-name">
           {{ member.nicknameInGroup || member.username }}
           <span v-if="member.role === 'owner'" class="badge badge-owner">群主</span>
-          <span v-else-if="member.role === 'admin'" class="badge badge-admin">群管理员</span>
+          <span v-if="member.role === 'admin'" class="badge badge-admin">群管理员</span>
         </div>
         <div class="member-status" v-if="member.isMuted">🔇 已禁言</div>
       </div>
@@ -28,13 +28,13 @@
       <div v-if="canManage && contextTarget?.role !== 'owner' && contextTarget?.role !== 'admin'" class="menu-item" @click="handleMenuAction('kick', contextTarget)">
         <span>移出群聊</span>
       </div>
-      <div v-if="isOwner && contextTarget?.role !== 'owner'" class="menu-item" @click="handleMenuAction('changeMemberRole', contextTarget)">
+      <div v-if="isOwner && contextTarget?.role == 'admin'" class="menu-item" @click="handleMenuAction('changeMemberRole', contextTarget)">
         <span>{{ contextTarget?.role === 'admin' ? '取消管理员' : '设为管理员' }}</span>
       </div>
       <div v-if="isOwner && contextTarget?.role !== 'owner'" class="menu-item" @click="handleMenuAction('transferOwner', contextTarget)">
         <span>转让群主</span>
       </div>
-      <div v-if="isOwner && contextTarget?.role !== 'owner' && contextTarget?.role === 'admin'" class="menu-item" @click="handleMenuAction('demoteSelf', contextTarget)">
+      <div v-if="contextTarget?.userId === userInfoStore.currentUser.id && contextTarget?.role === 'admin'" class="menu-item" @click="handleMenuAction('demoteSelf', contextTarget)">
         <span>降级为普通成员</span>
       </div>
     </div>
@@ -43,7 +43,8 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-
+import { useUserInfoStore } from '@/stores/userInfo'
+const userInfoStore = useUserInfoStore()
 const props = defineProps({
   members: { type: Array, default: () => [] },
   myRole: { type: String, default: 'member' }
@@ -120,7 +121,7 @@ defineExpose({ showContextMenu })
 .context-menu {
   position: fixed; background: white; border: 1px solid #ddd; border-radius: 8px;
   box-shadow: 0 2px 10px rgba(0,0,0,0.1); z-index: 3000; min-width: 120px;
-  padding: 4px 0; margin-left: -120px; margin-top: -40px;
+  padding: 4px 0; margin-left: -250px; margin-top: -40px;
 }
 .menu-item { padding: 8px 16px; cursor: pointer; font-size: 13px; }
 .menu-item:hover { background: #f5f5f5; }

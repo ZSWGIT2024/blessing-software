@@ -191,7 +191,7 @@ public class UserStatisticsServiceImpl implements UserStatisticsService {
                     ((double) (bannedUsers - yesterdayBanned) / yesterdayBanned) * 100 : 0;
             stats.put("bannedChange", Math.round(bannedChange * 100) / 100.0);
 
-            // 平均等级和积分
+            // 平均等级和电力
             Map<String, Object> avgMetrics = userStatisticsMapper.getAverageMetrics();
             if (avgMetrics != null) {
                 stats.put("avgLevel", ((Number) avgMetrics.getOrDefault("avg_level", 0)).doubleValue());

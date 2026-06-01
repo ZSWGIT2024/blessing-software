@@ -4,6 +4,7 @@ import com.itheima.dto.MediaQueryDTO;
 import com.itheima.pojo.UserMedia;
 import org.apache.ibatis.annotations.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Mapper
@@ -58,20 +59,8 @@ public interface MediaMapper {
     List<UserMedia> selectAllStatusByUser(MediaQueryDTO queryDTO);
 
     /**
-     * 更新媒体信息
+     * 更新媒体信息 —— XML: MediaMapper.xml
      */
-    @Update("<script>" +
-            "UPDATE user_media " +
-            "<set>" +
-            "  <if test='filename != null'>filename = #{filename},</if>" +
-            "  <if test='description != null'>description = #{description},</if>" +
-            "  <if test='category != null'>category = #{category},</if>" +
-            "  <if test='isPublic != null'>is_public = #{isPublic},</if>" +
-            "  <if test='status != null'>status = #{status},</if>" +
-            "  update_time = #{updateTime}" +
-            "</set>" +
-            "WHERE id = #{id}" +
-            "</script>")
     int update(UserMedia userMedia);
 
     /**
@@ -116,4 +105,8 @@ public interface MediaMapper {
 
     //批量更新媒体状态
     int batchUpdateStatus(@Param("ids") List<Integer> ids, @Param("status") String status, @Param("tags") String tags);
+
+    //查询超过指定时间未审核的pending作品ID
+    @Select("SELECT id FROM user_media WHERE status = 'pending' AND upload_time < #{cutoff}")
+    List<Integer> selectPendingOlderThan(@Param("cutoff") LocalDateTime cutoff);
 }

@@ -29,6 +29,7 @@ public class UserSimpleDTO {
     private String bloodType;
     private String constellation;
     private Integer coinBalance;
+    private String lastLoginIp;
     private String lastLoginLocation;
     private Integer loginDays;
     private Integer totalLoginDays;
@@ -47,7 +48,7 @@ public class UserSimpleDTO {
     private String isOnline = UserConstant.OFFLINE;
 
     // 用户状态
-    @Pattern(regexp = "^(active|banned|muted)$")
+    @Pattern(regexp = "^(active|banned|muted|deleted)$")
     private String status = UserConstant.STATUS_ACTIVE;
 
     // 时间戳

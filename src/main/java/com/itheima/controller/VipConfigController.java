@@ -1,11 +1,11 @@
 package com.itheima.controller;
 
+import com.itheima.annotation.RequireAdmin;
 import com.itheima.pojo.Result;
 import com.itheima.pojo.VipConfig;
 import com.itheima.service.VipConfigService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -23,6 +23,7 @@ public class VipConfigController {
     /**
      * 获取所有VIP配置（管理后台用）
      */
+    @RequireAdmin
     @GetMapping("/configs/all")
     public Result<List<VipConfig>> getAllVipConfigs() {
         List<VipConfig> configs = vipConfigService.getAllVipConfigs();
@@ -74,6 +75,7 @@ public class VipConfigController {
     /**
      * 添加VIP配置（管理后台用）
      */
+    @RequireAdmin
     @PostMapping("/configs")
     public Result<String> addVipConfig(@RequestBody @Valid VipConfig vipConfig) {
         boolean success = vipConfigService.addVipConfig(vipConfig);
@@ -87,6 +89,7 @@ public class VipConfigController {
     /**
      * 更新VIP配置（管理后台用）
      */
+    @RequireAdmin
     @PutMapping("/configs")
     public Result<String> updateVipConfig(@RequestBody @Valid VipConfig vipConfig) {
         boolean success = vipConfigService.updateVipConfig(vipConfig);
@@ -100,6 +103,7 @@ public class VipConfigController {
     /**
      * 删除VIP配置（管理后台用）
      */
+    @RequireAdmin
     @DeleteMapping("/configs/{id}")
     public Result<String> deleteVipConfig(@PathVariable("id") Integer id) {
         boolean success = vipConfigService.deleteVipConfig(id);
@@ -113,6 +117,7 @@ public class VipConfigController {
     /**
      * 启用/禁用VIP配置（管理后台用）
      */
+    @RequireAdmin
     @PatchMapping("/configs/{id}/status")
     public Result<String> toggleVipConfigStatus(@PathVariable("id") Integer id,
                                                 @RequestParam("isActive") Boolean isActive) {

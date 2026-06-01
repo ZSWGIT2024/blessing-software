@@ -37,7 +37,7 @@ export const updateUserVipService = (id, vipType, days = null) => {
   return request.post(`/admin/user/vip/${id}`, null, { params })
 }
 
-// 调整用户积分
+// 调整用户电力
 export const updateUserCoinsService = (id, amount, reason) => {
   return request.post(`/admin/user/coins/${id}`, null, {
     params: { amount, reason }

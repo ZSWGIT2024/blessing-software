@@ -1,8 +1,10 @@
 package com.itheima.service.impl;
 
 import com.itheima.common.UserConstant;
+import com.itheima.mapper.UserDailyActionStatsMapper;
 import com.itheima.mapper.UserExpRecordMapper;
 import com.itheima.mapper.UserMapper;
+import com.itheima.pojo.UserDailyActionStats;
 import com.itheima.pojo.User;
 import com.itheima.pojo.UserExpRecord;
 import com.itheima.service.ExpService;
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +30,8 @@ public class ExpServiceImpl implements ExpService {
     private final UserMapper userMapper;
 
     private final UserExpRecordMapper userExpRecordMapper;
+
+    private final UserDailyActionStatsMapper dailyStatsMapper;
 
 
     @Override
@@ -59,10 +64,12 @@ public class ExpServiceImpl implements ExpService {
         Map<String, Object> result = new HashMap<>();
 
         try {
-            // 1. 检查是否可执行
+            // 1. 检查是否可执行（达到上限静默返回，不抛错误）
             if (!canExecuteAction(userId, actionType)) {
-                result.put("success", false);
-                result.put("message", "今日已达上限");
+                result.put("success", true);
+                result.put("expAdded", 0);
+                result.put("coinAdded", 0);
+                result.put("limitReached", true);
                 return result;
             }
 
@@ -85,6 +92,28 @@ public class ExpServiceImpl implements ExpService {
             record.setDescription(description);
 
             userExpRecordMapper.insert(record);
+
+            // 4.5 同步增加电力（使用 CoinAction 配置）
+            Integer coinToAdd = UserConstant.CoinAction.getBaseCoin(actionType);
+            if (coinToAdd != null && coinToAdd > 0) {
+                userMapper.addCoinBalance(userId, coinToAdd);
+            } else {
+                coinToAdd = 0;
+            }
+
+            // 4.6 更新每日行为统计表
+            try {
+                UserDailyActionStats stats = new UserDailyActionStats();
+                stats.setUserId(userId);
+                stats.setActionType(actionType);
+                stats.setExpCount(1);
+                stats.setCoinCount(coinToAdd > 0 ? 1 : 0);
+                stats.setTotalExp(expToAdd);
+                stats.setTotalCoin(coinToAdd);
+                dailyStatsMapper.upsert(stats);
+            } catch (Exception e) {
+                log.warn("更新每日统计失败: userId={}, actionType={}", userId, actionType, e);
+            }
 
             // 5. 更新用户经验
             Long newExp = user.getExp() + expToAdd;
@@ -109,6 +138,7 @@ public class ExpServiceImpl implements ExpService {
             result.put("userId", userId);
             result.put("actionType", actionType);
             result.put("expAdded", expToAdd);
+            result.put("coinAdded", coinToAdd);
             result.put("newExp", newExp);
             result.put("newLevel", currentLevel);
             result.put("leveledUp", leveledUp);
@@ -147,20 +177,19 @@ public class ExpServiceImpl implements ExpService {
             multiplier *= UserConstant.VIP_EXP_MULTIPLIER;
         }
 
-        // 等级加成（等级越高，加成越多）
-        if (user.getLevel() > 1) {
-            multiplier *= (1 + (user.getLevel() - 1) * 0.05); // 每级增加5%
-        }
-
         return (int) Math.round(baseExp * multiplier);
     }
 
     @Override
     public boolean canExecuteAction(Integer userId, String actionType) {
-        // 获取每日上限
         Integer dailyLimit = UserConstant.ExpAction.getDailyLimit(actionType);
         if (dailyLimit == 0) {
             return true; // 无限制
+        }
+        if (dailyLimit == -1) {
+            // 一次性奖励：检查历史总次数
+            Integer totalCount = userExpRecordMapper.countByActionAllTime(userId, actionType);
+            return totalCount == 0;
         }
 
         // 统计今日执行次数
@@ -218,6 +247,15 @@ public class ExpServiceImpl implements ExpService {
                 limitInfo.put("dailyLimit", dailyLimit);
                 limitInfo.put("todayCount", todayCount != null ? todayCount : 0);
                 limitInfo.put("remaining", remaining);
+
+                actionLimits.put(actionType, limitInfo);
+            } else if (dailyLimit == -1) {
+                Integer totalCount = userExpRecordMapper.countByActionAllTime(userId, actionType);
+                Map<String, Object> limitInfo = new HashMap<>();
+                limitInfo.put("actionName", actionName);
+                limitInfo.put("dailyLimit", -1);
+                limitInfo.put("todayCount", totalCount != null ? totalCount : 0);
+                limitInfo.put("remaining", totalCount != null && totalCount > 0 ? 0 : 1);
 
                 actionLimits.put(actionType, limitInfo);
             }
@@ -300,6 +338,26 @@ public class ExpServiceImpl implements ExpService {
             result.put("message", "处理升级失败: " + e.getMessage());
         }
 
+        return result;
+    }
+
+    @Override
+    public List<Map<String, Object>> getTodayDailyStats(Integer userId) {
+        List<UserDailyActionStats> statsList = dailyStatsMapper.selectTodayByUserId(userId);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (UserDailyActionStats s : statsList) {
+            Map<String, Object> item = new HashMap<>();
+            item.put("actionType", s.getActionType());
+            item.put("expCount", s.getExpCount());
+            item.put("coinCount", s.getCoinCount());
+            item.put("totalExp", s.getTotalExp());
+            item.put("totalCoin", s.getTotalCoin());
+            int dailyLimit = UserConstant.ExpAction.getDailyLimit(s.getActionType());
+            item.put("dailyLimit", dailyLimit);
+            item.put("baseExp", UserConstant.ExpAction.getBaseExp(s.getActionType()));
+            item.put("baseCoin", UserConstant.CoinAction.getBaseCoin(s.getActionType()));
+            result.add(item);
+        }
         return result;
     }
 }

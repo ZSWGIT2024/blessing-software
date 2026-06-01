@@ -260,7 +260,7 @@
             </td>
           </tr>
           <tr>
-            <td>平均积分</td>
+            <td>平均电力</td>
             <td>{{ formatNumber(stats.avgCoins || 0) }}</td>
             <td>{{ formatPercentage(stats.coinsChange || 0) }}</td>
             <td>
@@ -495,6 +495,34 @@ const formatDateLabel = (dateString) => {
 const getBarHeight = (value) => {
   const maxValue = Math.max(...growthData.value.map(item => item.newUsers))
   return maxValue > 0 ? (value / maxValue) * 150 : 0
+}
+
+/**
+ * 计算活跃用户条形图高度
+ * @param {number} value - 数值
+ * @returns {number} 条形图高度
+ */
+const getActiveBarHeight = (value) => {
+  const maxValue = Math.max(...activeTrendData.value.map(item => item.activeUsers))
+  return maxValue > 0 ? (value / maxValue) * 150 : 0
+}
+
+/**
+ * 设置默认统计值（当API返回失败时使用）
+ */
+const setDefaultStats = () => {
+  stats.value = {
+    totalUsers: 0, todayNewUsers: 0, monthNewUsers: 0, todayActiveUsers: 0,
+    weeklyActiveUsers: 0, monthlyActiveUsers: 0, activeUsers: 0, vipUsers: 0,
+    bannedUsers: 0, todayVipTransactions: 0, todayBanned: 0, monthBanned: 0,
+    userGrowthRate: 0, activeUserRate: 0, vipConversionRate: 0, vipGrowthRate: 0,
+    bannedChange: 0, avgLevel: 0, avgCoins: 0, userRetention: 0,
+    dailyActiveAvg: 0, dailyActiveChange: 0, retentionChange: 0,
+    conversionChange: 0, levelChange: 0, coinsChange: 0,
+    vipTypeCounts: {}, statusDistribution: {}
+  }
+  growthData.value = []
+  activeTrendData.value = []
 }
 
 /**

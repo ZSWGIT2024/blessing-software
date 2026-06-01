@@ -1,6 +1,7 @@
 package com.itheima.service;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
 public interface ExpService {
@@ -34,4 +35,7 @@ public interface ExpService {
      * 处理用户升级
      */
     Map<String, Object> processLevelUp(Integer userId, Integer currentLevel, Long currentExp);
+
+    /** 获取用户今日行为统计（用于前端展示每日经验/积分详情） */
+    List<Map<String, Object>> getTodayDailyStats(Integer userId);
 }

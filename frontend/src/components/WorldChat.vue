@@ -5,19 +5,32 @@
         <div class="message" :class="{ 'my-msg': msg.senderId === currentUserId }"
           @contextmenu.prevent="onMsgContextMenu(msg, $event)">
           <div class="message-avatar" @click.stop="msg.senderId !== currentUserId && showUserDetail(msg.senderId)">
-            <img :src="msg.senderAvatar || '/default-avatar.png'" :alt="msg.senderName" style="cursor: pointer">
+            <div class="avatar-frame-wrapper">
+               <img :src="msg.senderAvatar || '/default-avatar.png'" :alt="msg.senderName" style="cursor: pointer" class="avatar-image">
+              <img v-if="msg.senderAvatarFrame" :src="msg.senderAvatarFrame" class="avatar-frame-overlay">
+            </div>
           </div>
           <div class="message-content">
             <div class="message-user">{{ msg.senderName || '未知用户' }}</div>
 
             <!-- Quoted message preview -->
             <div v-if="msg.quotedMessage" class="quoted-msg-preview">
-              <span class="quoted-sender">引用消息：{{ msg.quotedMessage.senderName || '用户' }}:</span>
-              <span class="quoted-text">{{ getQuoteContent(msg.quotedMessage) }}</span>
+              <span class="quoted-msg-tag">引用消息：</span>
+             <span class="quoted-sender">{{ msg.quotedMessage.senderName || '用户' }}:</span> 
+              <img v-if="(msg.quotedMessage.contentType === 'image' || msg.quotedMessage.contentType === 'video') && (msg.quotedMessage.fileUrl || msg.quotedMessage.content)"
+                :src="msg.quotedMessage.fileUrl || msg.quotedMessage.content" class="quoted-thumb" alt="引用预览">
+              <span v-else class="quoted-text"><EmojiText :text="getQuoteContent(msg.quotedMessage)" :size="14" /></span>
             </div>
 
             <!-- Text message -->
-            <div v-if="msg.contentType === 'text' && msg.status !== 'withdrawn'" class="message-text">{{ msg.content }}</div>
+            <div v-if="msg.contentType === 'text' && msg.status !== 'withdrawn'" class="message-text"><EmojiText :text="msg.content" :size="18" /></div>
+
+            <!-- Share banner -->
+            <div v-if="msg.shareMsg" class="share-banner">
+              <div class="share-banner-tag">📤 分享</div>
+              <div class="share-banner-text">{{ msg.shareMsg }}</div>
+              <a v-if="msg.shareUrl" :href="msg.shareUrl" target="_blank" class="share-banner-link" @click.stop>🔗 查看原作品</a>
+            </div>
 
             <!-- Image message -->
             <div v-if="msg.contentType === 'image' && msg.status !== 'withdrawn'" class="msg-image">
@@ -71,17 +84,18 @@
       <div v-if="ctxMenuTarget?.senderId === currentUserId && canWithdraw(ctxMenuTarget) && ctxMenuTarget?.status !== 'withdrawn'" class="menu-item danger" @click="withdrawMsg">撤回</div>
       <div v-if="ctxMenuTarget?.senderId === currentUserId" class="menu-item danger" @click="deleteMsg">删除</div>
       <div v-if="ctxMenuTarget?.contentType !== 'text' && ctxMenuTarget?.status !== 'withdrawn'" class="menu-item" @click="downloadFile(ctxMenuTarget)">下载</div>
+      <div v-if="ctxMenuTarget?.contentType === 'image' || ctxMenuTarget?.contentType === 'video'" class="menu-item" @click="favoriteMsg">收藏</div>
     </div>
 
     <!-- Emoji picker -->
-    <div class="emoji-picker-wrapper" v-if="showEmoji">
+    <div class="emoji-picker-wrapper" v-if="showEmoji" @click.stop>
       <EmojiPicker :visible="showEmoji" :targetElement="emojiRef"
         @select="insertEmoji" @select-pack="sendEmojiPack" @close="showEmoji = false"
         @update:visible="showEmoji = $event" />
     </div>
 
     <!-- Favorite picker -->
-    <div class="emoji-picker-wrapper" v-if="showFavoritePicker">
+    <div class="favorite-picker-wrapper" v-if="showFavoritePicker" @click.stop>
       <FavoritePicker :visible="showFavoritePicker" @select="sendFavoriteImage" @close="showFavoritePicker = false" />
     </div>
 
@@ -104,18 +118,36 @@
 
     <!-- Input area -->
     <div class="world-input">
-      <button @click="showEmoji = !showEmoji" ref="emojiRef" class="tool-btn" title="表情">&#x1F60A;</button>
+      <button @click.stop="showEmoji = !showEmoji" ref="emojiRef" class="tool-btn" title="表情">&#x1F60A;</button>
       <button @click="triggerImage" class="tool-btn" title="图片">🖼️</button>
       <button @click="triggerFile" class="tool-btn" title="文件">&#x1F4C4;</button>
-      <button @click="showFavoritePicker = !showFavoritePicker" class="tool-btn" title="收藏">⭐</button>
+      <button @click.stop="showFavoritePicker = !showFavoritePicker" class="tool-btn" title="收藏">⭐</button>
+      <button @click.stop="showCommonPhrases = !showCommonPhrases" class="tool-btn" title="常用语">💬</button>
       <input type="file" ref="imageInput" accept="image/*" style="display:none" @change="onImageChange" multiple>
       <input type="file" ref="fileInput" style="display:none" @change="onFileChange" multiple>
 
       <div class="input-box">
         <div v-if="quotedMessage" class="quote-preview">
           <span class="quote-label">引用消息：{{ quotedMessage.senderName || '用户' }}:</span>
-          <span class="quote-text">{{ getQuoteContent(quotedMessage) }}</span>
+          <img v-if="(quotedMessage.contentType === 'image' || quotedMessage.contentType === 'video') && (quotedMessage.fileUrl || quotedMessage.content)"
+            :src="quotedMessage.fileUrl || quotedMessage.content" class="quoted-thumb" alt="引用预览">
+          <span v-else class="quote-text">{{ getQuoteContent(quotedMessage) }}</span>
           <button @click="quotedMessage = null" class="cancel-quote">&times;</button>
+        </div>
+        <!-- Common Phrases dropdown -->
+        <div v-if="showCommonPhrases" class="common-phrases-dropdown" @click.stop>
+          <div class="cp-lang-tabs">
+            <button v-for="lang in phraseLanguages" :key="lang"
+              :class="['cp-lang-tab', { active: selectedPhraseLang === lang }]"
+              @click.stop="selectedPhraseLang = lang">
+              {{ lang }}
+            </button>
+          </div>
+          <div class="cp-phrases">
+            <div v-for="(phrase, i) in filteredPhrases" :key="i" class="phrase-row" @click="selectPhrase(phrase)">
+              <span class="phrase-text">{{ phrase.text }}</span>
+            </div>
+          </div>
         </div>
         <input class="input-field" v-model="inputText" @keyup.enter="send" placeholder="说点什么..."
           :disabled="sending">
@@ -139,8 +171,11 @@ import { ElMessage } from 'element-plus'
 import { useUserInfoStore } from '@/stores/userInfo'
 import websocketService from '@/utils/websocket'
 import * as worldChatApi from '@/api/worldChatApi'
+import { toggleChatResource } from '@/api/favoriteApi'
+import { commonPhrases } from '@/utils/commonPhrases'
 import EmojiPicker from '@/views/EmojiPicker.vue'
 import FavoritePicker from '@/components/FavoritePicker.vue'
+import EmojiText from '@/components/EmojiText.vue'
 import UserDetail from '@/views/UserDetail.vue'
 
 const userInfoStore = useUserInfoStore()
@@ -160,6 +195,12 @@ const emojiRef = ref(null)
 
 // Favorite
 const showFavoritePicker = ref(false)
+
+// Common phrases
+const showCommonPhrases = ref(false)
+const selectedPhraseLang = ref('中文')
+const phraseLanguages = computed(() => [...new Set(commonPhrases.map(p => p.lang))])
+const filteredPhrases = computed(() => commonPhrases.filter(p => p.lang === selectedPhraseLang.value))
 
 // File upload
 const imageInput = ref(null)
@@ -211,7 +252,9 @@ const displayMessages = computed(() => {
         fileUrl: m.extraData.fileUrl || m.fileUrl,
         fileName: m.extraData.fileName || m.fileName,
         fileSize: m.extraData.fileSize || m.fileSize,
-        quotedMessage: m.extraData.quotedMessage || m.quotedMessage
+        quotedMessage: m.extraData.quotedMessage || m.quotedMessage,
+        shareMsg: m.extraData.ShareMsg || m.extraData.shareMsg,
+        shareUrl: m.extraData.ShareUrl || m.extraData.shareUrl
       })
     }
     return m
@@ -243,14 +286,15 @@ const send = async () => {
       senderName: quotedMessage.value.senderName,
       content: quotedMessage.value.content,
       contentType: quotedMessage.value.contentType,
-      createTime: quotedMessage.value.createTime
+      createTime: quotedMessage.value.createTime,
+      fileUrl: quotedMessage.value.fileUrl
     }
   }
 
   // Optimistic add
   userInfoStore.worldMessages.push({
     messageId: msgId, senderId: cid, senderName: currentUser.value?.username,
-    senderAvatar: currentUser.value?.avatar, content: data.content,
+    senderAvatar: currentUser.value?.avatar, senderAvatarFrame: currentUser.value?.avatarFrame || null, content: data.content,
     contentType: 'text', status: 'sending', createTime: new Date().toISOString(),
     quotedMessage: quotedMessage.value ? { ...quotedMessage.value } : null
   })
@@ -269,13 +313,22 @@ const send = async () => {
       if (res.data?.messageId) {
         if (idx !== -1) msgs[idx].messageId = res.data.messageId
       }
+      // 广播给其他在线用户（消息已通过 REST 持久化，仅广播不入库）
+      websocketService.sendWorldMessage({
+        content: data.content,
+        contentType: data.contentType,
+        messageId: msgId,
+        extraData: data.extraData,
+        _broadcastOnly: true
+      })
     } else {
-      const idx = userInfoStore.worldMessages.findIndex(m => m.messageId === msgId)
-      if (idx !== -1) userInfoStore.worldMessages[idx].status = 'failed'
+      // 敏感词或其他错误：移除乐观消息，避免显示违规内容
+      userInfoStore.worldMessages = userInfoStore.worldMessages.filter(m => m.messageId !== msgId)
+      ElMessage.error(res.msg || '发送失败')
     }
   } catch (e) {
-    const idx = userInfoStore.worldMessages.findIndex(m => m.messageId === msgId)
-    if (idx !== -1) userInfoStore.worldMessages[idx].status = 'failed'
+    userInfoStore.worldMessages = userInfoStore.worldMessages.filter(m => m.messageId !== msgId)
+    ElMessage.error('发送失败')
   }
   sending.value = false
 }
@@ -287,7 +340,7 @@ const sendEmojiPack = async (packItem) => {
   const msgId = cid + '_world_' + Date.now()
   userInfoStore.worldMessages.push({
     messageId: msgId, senderId: cid, senderName: currentUser.value?.username,
-    senderAvatar: currentUser.value?.avatar, content: '[表情包]',
+    senderAvatar: currentUser.value?.avatar, senderAvatarFrame: currentUser.value?.avatarFrame || null, content: '[表情包]',
     contentType: 'image', status: 'sending', createTime: new Date().toISOString(),
     fileUrl: packItem.imageUrl
   })
@@ -299,6 +352,14 @@ const sendEmojiPack = async (packItem) => {
     })
     const idx = userInfoStore.worldMessages.findIndex(m => m.messageId === msgId)
     if (idx !== -1) userInfoStore.worldMessages[idx].status = res.code === 0 ? 'sent' : 'failed'
+    if (res.code === 0) {
+      // 广播给其他在线用户
+      websocketService.sendWorldMessage({
+        content: '[表情包]', contentType: 'image', messageId: msgId,
+        extraData: { type: 'emoji_pack', imageUrl: packItem.imageUrl, packItemId: packItem.id },
+        _broadcastOnly: true
+      })
+    }
   } catch (e) {
     const idx = userInfoStore.worldMessages.findIndex(m => m.messageId === msgId)
     if (idx !== -1) userInfoStore.worldMessages[idx].status = 'failed'
@@ -312,7 +373,7 @@ const sendFavoriteImage = async (fav) => {
   const content = fav.type === 'video' ? '[收藏视频]' : '[收藏图片]'
   userInfoStore.worldMessages.push({
     messageId: msgId, senderId: cid, senderName: currentUser.value?.username,
-    senderAvatar: currentUser.value?.avatar, content,
+    senderAvatar: currentUser.value?.avatar, senderAvatarFrame: currentUser.value?.avatarFrame || null, content,
     contentType: fav.type || 'image', status: 'sending', createTime: new Date().toISOString(),
     fileUrl: fav.url, thumbnailUrl: fav.thumbnail
   })
@@ -324,10 +385,25 @@ const sendFavoriteImage = async (fav) => {
     })
     const idx = userInfoStore.worldMessages.findIndex(m => m.messageId === msgId)
     if (idx !== -1) userInfoStore.worldMessages[idx].status = res.code === 0 ? 'sent' : 'failed'
+    if (res.code === 0) {
+      // 广播给其他在线用户
+      websocketService.sendWorldMessage({
+        content, contentType: fav.type || 'image', messageId: msgId,
+        extraData: { type: 'favorite', favId: fav.id, url: fav.url, thumbnail: fav.thumbnail },
+        _broadcastOnly: true
+      })
+    }
   } catch (e) {
     const idx = userInfoStore.worldMessages.findIndex(m => m.messageId === msgId)
     if (idx !== -1) userInfoStore.worldMessages[idx].status = 'failed'
   }
+}
+
+// ============ Common Phrases ============
+const selectPhrase = (phrase) => {
+  inputText.value = phrase.text
+  showCommonPhrases.value = false
+  send()
 }
 
 // ============ File Upload ============
@@ -346,7 +422,7 @@ const upload = async (file, fileType) => {
 
   const tempMsg = {
     messageId: msgId, senderId: cid, senderName: currentUser.value?.username,
-    senderAvatar: currentUser.value?.avatar, contentType: fileType, content: fileType === 'image' ? '[图片]' : fileType === 'video' ? '[视频]' : '[文件]',
+    senderAvatar: currentUser.value?.avatar, senderAvatarFrame: currentUser.value?.avatarFrame || null, contentType: fileType, content: fileType === 'image' ? '[图片]' : fileType === 'video' ? '[视频]' : '[文件]',
     status: 'sending', createTime: new Date().toISOString(),
     fileName: file.name, fileSize: formatFileSize(file.size)
   }
@@ -431,6 +507,19 @@ const deleteMsg = async () => {
   } catch (e) { ElMessage.error('删除失败') }
   ctxMenuVisible.value = false
 }
+const favoriteMsg = async () => {
+  if (!ctxMenuTarget.value) return
+  try {
+    await toggleChatResource({
+      imageUrl: ctxMenuTarget.value.fileUrl,
+      mediaSource: 'public_source',
+      tags: 'chat_resource',
+      remark: '聊天资源收藏文件'
+    })
+    ElMessage.success('已收藏')
+  } catch (e) { ElMessage.error('收藏失败') }
+  ctxMenuVisible.value = false
+}
 
 // ============ File actions ============
 const downloadFile = (msg) => { const u = msg.fileUrl; if (!u) return; const a = document.createElement('a'); a.href = u; a.download = msg.fileName || 'download'; a.style.display = 'none'; document.body.appendChild(a); a.click(); document.body.removeChild(a) }
@@ -447,9 +536,30 @@ const scrollToBottom = () => { scrollAnchor.value?.scrollIntoView({ behavior: 's
 
 watch(() => displayMessages.value.length, (n, o) => { if (n > o && !isAtBottom.value) unreadBelow.value += n - o })
 
-onMounted(() => {
+const closeEmoji = () => { showEmoji.value = false }
+const closeFav = () => { showFavoritePicker.value = false }
+watch(showEmoji, (val) => {
+  if (val) setTimeout(() => document.addEventListener('click', closeEmoji), 0)
+  else document.removeEventListener('click', closeEmoji)
+})
+watch(showFavoritePicker, (val) => {
+  if (val) setTimeout(() => document.addEventListener('click', closeFav), 0)
+  else document.removeEventListener('click', closeFav)
+})
+
+onMounted(async () => {
+  // 加载历史消息（最新50条）
+  try {
+    const res = await worldChatApi.getWorldMessages({ pageSize: 50 })
+    if (res.code === 0 && res.data) {
+      // 服务端返回 DESC，反转为 ASC 顺序（旧→新），与 WebSocket 新消息方向一致
+      const history = res.data.reverse()
+      userInfoStore.worldMessages = [...history, ...userInfoStore.worldMessages]
+      await nextTick(); scrollToBottom()
+    }
+  } catch (_) {}
   scrollToBottom()
-  document.addEventListener('click', () => { ctxMenuVisible.value = false })
+  document.addEventListener('click', () => { ctxMenuVisible.value = false; showCommonPhrases.value = false })
 })
 </script>
 
@@ -463,7 +573,9 @@ onMounted(() => {
 .message { display: flex; margin-bottom: 15px; }
 .message.my-msg { flex-direction: row-reverse; }
 .message-avatar { margin: 0 10px; flex-shrink: 0; }
-.message-avatar img { width: 40px; height: 40px; border-radius: 50%; }
+.avatar-image { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
+.avatar-frame-wrapper { position: relative; display: inline-block; }
+.avatar-frame-overlay { position: absolute; overflow:hidden; top: -8px; left: -10px; width: 60px; height: 60px; pointer-events: none; border-radius: 50%; }
 .message-content { flex: 1; min-width: 0; }
 .my-msg .message-content { text-align: right; }
 .message-user { font-weight: bold; font-size: 14px; color: #ff69b4; }
@@ -477,10 +589,19 @@ onMounted(() => {
 .msg-status .failed-icon { font-size: 14px; color: #ff4757;}
 .my-msg .msg-meta { justify-content: flex-end; }
 .msg-withdrawn { color: rgba(200,50,50,0.8); font-style: italic; font-size: 13px; padding: 4px 0; }
-.quoted-msg-preview {width: fit-content; max-width: 300px; padding: 4px 8px; background: rgba(255,255,255,0.5); border-left: 3px solid #ff69b4; border-radius: 4px; font-size: 12px; margin-bottom: 4px; }
-
+.quoted-msg-preview {margin: 0 auto; width: fit-content; max-width: 300px; padding: 4px 8px; background: rgba(118, 208, 211, 0.4); border-left: 3px solid #ff69b4; border-radius: 4px; font-size: 12px; margin-bottom: 4px; }
+.quoted-msg-tag { font-size: 12px; color: #dd7016; font-weight: bold;}
+.quoted-sender { font-size: 14px; color: #0471b9; font-weight: bold;}
+.quoted-text { font-size: 13px; color: #eb3980; }
 /* Image/Video/File */
 .msg-image img { max-width: 200px; max-height: 200px; border-radius: 8px; cursor: pointer; }
+
+/* Share banner */
+.share-banner {margin: 0 auto; width: fit-content; background: linear-gradient(135deg, #fa94c3, #50b9b4); border: 1px solid #ff69b4; border-radius: 10px; padding: 6px 10px; margin-bottom: 4px; }
+.share-banner-tag { font-size: 11px;font-weight: bold;color: #e67e22;margin-bottom: 2px; }
+.share-banner-text { font-size: 13px;color: #d845b3;margin-bottom: 3px;font-style: italic; font-weight: bold;}
+.share-banner-link { font-size: 12px;color: #667eea;text-decoration: none; }
+.share-banner-link:hover { color: #764ba2;text-decoration: underline; }
 .msg-video-player { max-width: 220px; max-height: 180px; border-radius: 8px; }
 .msg-file { width: fit-content; max-width: 300px; display: flex; align-items: center; gap: 8px; padding: 6px; background: rgba(255,255,255,0.6); border-radius: 6px; margin-top: 4px; }
 .my-msg .msg-file {margin-left: auto; width: fit-content; max-width: 300px; background: rgba(255,255,255,0.3); }
@@ -493,10 +614,10 @@ onMounted(() => {
 .empty-world { text-align: center; color: #e949b9; font-size: 16px; font-weight: bold; font-style: italic; padding: 60px 20px; }
 
 /* Input area */
-.world-input { display: flex; padding: 10px; border-top: 1px solid #ffcce0; align-items: center; gap: 6px; background: rgba(255,255,255,0.9); }
+.world-input { display: flex; padding: 10px; border-top: 1px solid #ffcce0; align-items: center; gap: 6px; background: rgba(255,255,255,0.9); position: relative; }
+.input-box { position: relative; flex: 1; min-width: 0; }
 .tool-btn { background: none; border: none; font-size: 18px; cursor: pointer; padding: 4px 6px; border-radius: 6px; color: #ff69b4; }
 .tool-btn:hover { background: #fff0f5; }
-.input-box { flex: 1; min-width: 0; }
 .input-field { width: 100%; padding: 8px; border: 1px solid #f82dee; border-radius: 10px; box-sizing: border-box; }
 .input-field:focus { outline: none; border-color: #ff69b4; }
 .send-btn { padding: 8px 14px; border: none; border-radius: 10px; background: rgb(141, 188, 233); color: #ff69b4; cursor: pointer; }
@@ -506,6 +627,23 @@ onMounted(() => {
 .quote-label { color: #ff69b4; font-weight: bold; font-size: 10px; }
 .quote-text { color: #999; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cancel-quote { background: none; border: none; font-size: 14px; color: #999; cursor: pointer; }
+
+/* Common phrases dropdown */
+.common-phrases-dropdown { position: absolute; bottom: 100%; left: 0; right: 0; background: white; border: 1px solid #e0e0e0; border-radius: 8px; box-shadow: 0 -2px 10px rgba(0,0,0,0.1); max-height: 200px; overflow-y: auto; z-index: 1001; margin-bottom: 4px; }
+.phrase-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; cursor: pointer; font-size: 13px; }
+.phrase-row:hover { background: #fff0f5; }
+.phrase-text { flex: 1; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phrase-lang { font-size: 10px; color: #ff69b4; background: #fff0f5; padding: 1px 6px; border-radius: 4px; margin-left: 8px; flex-shrink: 0; }
+
+/* Language tabs */
+.cp-lang-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; border-bottom: 1px solid #ffcce0; background: #fff9fa; }
+.cp-lang-tab { padding: 3px 10px; border: 1px solid #ffcce0; border-radius: 12px; background: #fff; color: #ff69b4; font-size: 11px; cursor: pointer; transition: all 0.15s; }
+.cp-lang-tab:hover { background: #fff0f5; }
+.cp-lang-tab.active { background: #ff69b4; color: #fff; border-color: #ff69b4; }
+.cp-phrases { max-height: 180px; overflow-y: auto; }
+
+/* Quoted thumbnail */
+.quoted-thumb { max-width: 60px; max-height: 40px; border-radius: 4px; display: block; }
 
 /* Upload progress */
 .upload-progress { padding: 6px 10px; background: #fff9fa; border-top: 1px dashed #ffd6e7; font-size: 12px; max-height: 120px; overflow-y: auto; }
@@ -526,8 +664,9 @@ onMounted(() => {
 .menu-item.danger { color: #ff4757; }
 
 /* Emoji picker */
-.emoji-picker-wrapper { position: relative; bottom: 400px; z-index: 1002; }
+.emoji-picker-wrapper { position: fixed; bottom: 60px; left: 200px;  z-index: 1002; }
 
+.favorite-picker-wrapper { position: fixed; bottom: 450px; left: 250px; width: 450px; z-index: 1002; }
 /* Modal */
 .image-preview-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: flex; align-items: center; justify-content: center; z-index: 3500; cursor: pointer; }
 .image-preview-modal img { max-width: 90%; max-height: 90%; object-fit: contain; cursor: default; }

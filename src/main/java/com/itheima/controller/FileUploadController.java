@@ -1,6 +1,7 @@
 package com.itheima.controller;
 
 
+import com.itheima.annotation.RateLimit;
 import com.itheima.pojo.Result;
 import com.itheima.utils.AliOssUtil;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class FileUploadController {
 
 
     @PostMapping("/upload")
+    @RateLimit(key = "upload", limit = 20, windowSeconds = 3600, message = "上传过于频繁，请稍后再试")
     public Result<String> upload(@RequestParam("file") MultipartFile file) throws IOException {
         //把文件的内容存储到本地磁盘上
         String originalFilename = file.getOriginalFilename();

@@ -52,6 +52,10 @@
       </div>
       <div v-if="error" class="error-msg">{{ error }}</div>
     </div>
+
+    <!-- 头像裁剪弹窗 -->
+    <AvatarCropper :visible="showCropper" :file="pendingAvatarFile"
+      @confirm="handleCropConfirm" @cancel="showCropper = false; pendingAvatarFile = null" />
   </div>
 </template>
 
@@ -61,6 +65,7 @@ import { useRoomStore } from '@/stores/room'
 import { useUserInfoStore } from '@/stores/userInfo'
 import * as worldChatApi from '@/api/worldChatApi'
 import { checkGroupName } from '@/api/groupChatApi'
+import AvatarCropper from '@/components/AvatarCropper.vue'
 
 defineProps({ visible: { type: Boolean, default: false } })
 const emit = defineEmits(['close', 'created'])
@@ -70,6 +75,8 @@ const userInfoStore = useUserInfoStore()
 const loading = ref(false)
 const error = ref('')
 const avatarUploading = ref(false)
+const showCropper = ref(false)
+const pendingAvatarFile = ref(null)
 
 // Group name real-time validation
 const nameStatus = ref('') // '', 'checking', 'valid', 'invalid'
@@ -120,14 +127,25 @@ const form = reactive({
   maxMembers: 200
 })
 
-const handleAvatarUpload = async (event) => {
+const handleAvatarUpload = (event) => {
   const file = event.target.files?.[0]
   if (!file) return
+  event.target.value = ''
   if (file.size > 10 * 1024 * 1024) { error.value = '头像大小不能超过10MB'; return }
+
+  pendingAvatarFile.value = file
+  showCropper.value = true
+}
+
+const handleCropConfirm = async (croppedFile) => {
+  showCropper.value = false
+  pendingAvatarFile.value = null
+  if (!croppedFile) return
+
   avatarUploading.value = true; error.value = ''
   try {
     const fd = new FormData()
-    fd.append('file', file)
+    fd.append('file', croppedFile)
     fd.append('groupId', '')
     fd.append('chatType', 'group')
     fd.append('messageId', 'avatar_' + currentUserId.value + '_' + Date.now())
@@ -141,7 +159,6 @@ const handleAvatarUpload = async (event) => {
     error.value = '头像上传失败'
   } finally {
     avatarUploading.value = false
-    event.target.value = ''
   }
 }
 

@@ -99,6 +99,20 @@
       </div>
     </div>
 
+    <!-- 系统通知详情弹窗 -->
+    <div v-if="selectedNotification" class="notification-detail-overlay" @click.self="selectedNotification = null">
+      <div class="notification-detail-card">
+        <div class="nd-header">
+          <h3>🔔 {{ selectedNotification.title }}</h3>
+          <button class="nd-close" @click="selectedNotification = null">×</button>
+        </div>
+        <div class="nd-body">
+          <p class="nd-content">{{ selectedNotification.content }}</p>
+          <p class="nd-time">🕐 {{ formatRelativeTime(selectedNotification.createTime) }}</p>
+        </div>
+      </div>
+    </div>
+
     <!-- 聊天区域 -->
     <div class="chat-area" :class="{ 'full-width': isMobile && !showContactList }">
       <div v-if="activeContact" class="chat-container">
@@ -190,7 +204,7 @@
                   <div class="avatar-container">
                     <img :src="userStore.currentUser?.avatar || defaultAvatar" alt="我" @error="handleAvatarError" />
                     <!-- 修改：自己动态头像框使用绝对定位 -->
-                    <img :src="message.senderAvatarFrame || avatarFrame" class="currentAvatar-frame" />
+                    <img :src="message.senderAvatarFrame || userStore.currentUser?.avatarFrame" class="currentAvatar-frame" />
                   </div>
                 </div>
 
@@ -216,12 +230,22 @@
                         <span class="quoted-time">{{ formatMessageTime(message.quotedMessage.createTime) }}</span>
                       </div>
                       <div class="quoted-content">
-                        {{ getQuoteContent(message.quotedMessage) }}
+                        <img
+                          v-if="message.quotedMessage.contentType === 'image' || message.quotedMessage.contentType === 'video'"
+                          :src="message.quotedMessage.content" class="quote-thumbnail" />
+                        <template v-else>{{ getQuoteContent(message.quotedMessage) }}</template>
                       </div>
                     </div>
                     <!-- 文本消息 -->
                     <div v-if="message.contentType === 'text'" class="message-text">
-                      {{ message.content }}
+                      <EmojiText :text="message.content" :size="18" />
+                    </div>
+
+                    <!-- Share banner -->
+                    <div v-if="message.shareMsg" class="share-banner">
+                      <div class="share-banner-tag">📤 分享</div>
+                      <div class="share-banner-text">{{ message.shareMsg }}</div>
+                      <a v-if="message.shareUrl" :href="message.shareUrl" target="_blank" class="share-banner-link" @click.stop>🔗 查看原作品</a>
                     </div>
 
                     <!-- 图片消息 -->
@@ -264,7 +288,7 @@
 
                     <!-- 系统消息 -->
                     <div v-if="message.type === 'system'" class="message-system">
-                      {{ message.content }}
+                      <EmojiText :text="message.content" :size="16" />
                     </div>
 
                     <div class="message-meta">
@@ -304,28 +328,47 @@
           </button>
         </transition>
 
+        <!-- 常用语下拉 -->
+        <div v-if="showCommonPhrases" class="common-phrases-dropdown" @click.stop>
+          <div class="cp-lang-tabs">
+            <button v-for="lang in phraseLanguages" :key="lang"
+              :class="['cp-lang-tab', { active: selectedPhraseLang === lang }]" @click.stop="selectedPhraseLang = lang">
+              {{ lang }}
+            </button>
+          </div>
+          <div class="cp-phrases">
+            <div v-for="(phrase, idx) in filteredPhrases" :key="idx" class="phrase-item"
+              @click="selectCommonPhrase(phrase)">
+              <span class="phrase-text">{{ phrase.text }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="emoji-picker-wrapper" v-if="showEmojiPicker" @click.stop>
+          <EmojiPicker :key="'emoji-picker-' + showEmojiPicker" :visible="showEmojiPicker"
+            :targetElement="emojiButtonRef" @select="insertEmoji" @select-pack="sendEmojiPackMessage"
+            @close="handleEmojiPickerClose" @update:visible="handleEmojiPickerVisibleChange" />
+        </div>
+        <div class="favorite-picker-wrapper" v-if="showFavoritePicker" @click.stop>
+          <FavoritePicker :visible="showFavoritePicker" @select="sendFavoriteImage"
+            @close="showFavoritePicker = false" />
+        </div>
         <!-- 消息输入区域 -->
         <div class="input-area">
           <div class="input-tools">
-            <button @click="toggleEmojiPicker" ref="emojiButtonRef" class="tool-btn emoji" title="表情">😊</button>
+            <button @click.stop="toggleEmojiPicker" ref="emojiButtonRef" class="tool-btn emoji" title="表情">😊</button>
             <button @click="triggerImageUpload" class="tool-btn image" title="图片">🖼️</button>
             <button @click="triggerFileUpload" class="tool-btn file" title="文件">📄</button>
-            <button @click="showFavoritePicker = !showFavoritePicker" class="tool-btn" title="收藏">⭐</button>
+            <button @click.stop="showFavoritePicker = !showFavoritePicker" class="tool-btn" title="收藏">⭐</button>
+            <button @click.stop="showCommonPhrases = !showCommonPhrases" class="tool-btn" title="常用语">💬</button>
 
             <input type="file" ref="imageInput" accept="image/*" style="display: none" @change="handleImageUpload"
               multiple />
             <input type="file" ref="fileInput" style="display: none" @change="handleFileUpload" multiple />
           </div>
 
-          <div class="emoji-picker-wrapper" v-if="showEmojiPicker">
-            <EmojiPicker :key="'emoji-picker-' + showEmojiPicker" :visible="showEmojiPicker"
-              :targetElement="emojiButtonRef" @select="insertEmoji" @select-pack="sendEmojiPackMessage"
-              @close="handleEmojiPickerClose" @update:visible="handleEmojiPickerVisibleChange" />
-          </div>
-          <div class="emoji-picker-wrapper" v-if="showFavoritePicker">
-            <FavoritePicker :visible="showFavoritePicker" @select="sendFavoriteImage" @close="showFavoritePicker = false" />
-          </div>
 
+          <!-- 常用语下拉 -->
           <!-- 文件上传进度 -->
           <div v-if="uploadingFiles.length > 0" class="upload-progress">
             <div v-for="file in uploadingFiles" :key="file.id" class="upload-item">
@@ -343,16 +386,22 @@
             </div>
           </div>
 
+          <!-- Input area -->
           <div class="input-box">
             <!-- 新增：引用消息预览区域 - 放在输入框上方 -->
             <div v-if="quotedMessage" class="quote-preview">
               <div class="quote-content">
                 <span class="quote-label">引用消息</span>
                 <span class="quote-sender">{{ getQuoteSenderName(quotedMessage) }}</span>
-                <span class="quote-text">{{ getQuoteContent(quotedMessage) }}</span>
+                <span class="quote-text">
+                  <img v-if="quotedMessage.contentType === 'image' || quotedMessage.contentType === 'video'"
+                    :src="quotedMessage.content" class="quote-thumbnail" />
+                  <template v-else>{{ getQuoteContent(quotedMessage) }}</template>
+                </span>
                 <button @click="cancelQuote" class="cancel-quote">×</button>
               </div>
             </div>
+
             <textarea v-model="newMessage" @keydown.enter.exact.prevent="sendTextMessage"
               @keydown.enter.shift.exact.prevent="newMessage += '\n'" placeholder="输入消息... (Enter发送，Shift+Enter换行)"
               rows="3" ref="messageInput"></textarea>
@@ -406,6 +455,10 @@
         下载文件
       </button>
 
+      <!-- 收藏 - 仅图片/视频消息 -->
+      <div v-if="activeMessageMenu.contentType === 'image' || activeMessageMenu.contentType === 'video'"
+        class="menu-item" @click="favoriteMsg">收藏</div>
+
       <!-- 新增：引用消息 - 所有消息都可引用 -->
       <button @click="quoteMessage(activeMessageMenu)" class="menu-item quote">
         引用消息
@@ -429,20 +482,22 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useUserInfoStore } from '@/stores/userInfo'
+import EmojiText from '@/components/EmojiText.vue'
 import websocketService from '@/utils/websocket'
-import { getCurrentFrame } from '@/api/avatarFrame'
 import * as socialApi from '@/api/socialApi'
 import { getUserPrivacy } from '@/api/userSetting'
 import EmojiPicker from './EmojiPicker.vue'
 import FavoritePicker from '@/components/FavoritePicker.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { commonPhrases } from '@/utils/commonPhrases'
+import { toggleChatResource } from '@/api/favoriteApi'
 
 // 默认头像
 const defaultAvatar = 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'
 
 const props = defineProps({
   targetUser: { type: Object, default: null },
-  visible: { type: Boolean, default: false },
+  visible: { type: Boolean, default: true },
   userData: { type: Object, default: () => ({}) },
   friendId: { type: Number, default: null }
 })
@@ -453,8 +508,6 @@ const strangerMsgBlockedMsg = ref('')
 
 const emits = defineEmits(['contentChanged', 'openLightbox', 'playVideo', 'update:visible', 'close'])
 const userStore = useUserInfoStore()
-// 从本地存储获取头像框
-const avatarFrame = ref(null)
 const emojiButtonRef = ref(null)
 const isComponentMounted = ref(false)
 // 响应式数据
@@ -465,6 +518,11 @@ const messages = ref([])
 const newMessage = ref('')
 const showEmojiPicker = ref(false)
 const showFavoritePicker = ref(false)
+// Common phrases
+const showCommonPhrases = ref(false)
+const selectedPhraseLang = ref('中文')
+const phraseLanguages = computed(() => [...new Set(commonPhrases.map(p => p.lang))])
+const filteredPhrases = computed(() => commonPhrases.filter(p => p.lang === selectedPhraseLang.value))
 const previewImageUrl = ref(null)
 const loadingMessages = ref(false)
 const loadingMoreMessages = ref(false)
@@ -498,16 +556,6 @@ const visible = ref(props.visible)
 // 引用消息相关状态
 const quotedMessage = ref(null)  // 当前引用的消息
 
-// 从接口获取用户头像框
-const fetchAvatarFrame = async () => {
-  try {
-    const response = await getCurrentFrame()
-    avatarFrame.value = response.data.url
-  } catch (error) {
-    console.error('Failed to fetch avatar frame:', error)
-  }
-}
-
 // 修改 findAndSelectContact 方法，添加更多日志
 const findAndSelectContact = (targetUser) => {
   if (!targetUser) {
@@ -518,7 +566,6 @@ const findAndSelectContact = (targetUser) => {
   // UserDetail 传来的数据 id 字段存 userId，聊天列表用 userId
   const userId = targetUser.userId || targetUser.id || props.friendId
   if (!userId) {
-    console.warn('targetUser has no userId or id', targetUser)
     return
   }
 
@@ -576,6 +623,7 @@ const categories = [
 const friendContacts = ref([])
 const strangerContacts = ref([])
 const systemNotifications = ref([])
+const selectedNotification = ref(null) // 点击查看详情
 // 计算未读消息总数
 const totalUnread = computed(() => {
   return friendContacts.value.reduce((sum, c) => sum + c.unreadCount, 0) +
@@ -835,6 +883,13 @@ const cancelQuote = () => {
   quotedMessage.value = null
 }
 
+// 选择常用语
+const selectCommonPhrase = (phrase) => {
+  newMessage.value = phrase.text
+  showCommonPhrases.value = false
+  sendTextMessage()
+}
+
 // 修改原有的 sendTextMessage 函数，添加引用消息处理
 const sendTextMessage = async () => {
   if (!newMessage.value.trim() || !activeContact.value || !currentUserId.value) return
@@ -904,8 +959,10 @@ const sendTextMessage = async () => {
     if (typingTimeout) clearTimeout(typingTimeout)
     userStore.sendTypingStatus(activeContact.value.userId, false)
   } else {
-    // 发送失败，保持 sending 状态，稍后会通过重试机制处理
-    console.log('消息已加入离线队列')
+    // 发送失败（含敏感词等），移除临时消息并提示
+    const idx = messages.value.findIndex(m => m.messageId === tempId)
+    if (idx !== -1) messages.value.splice(idx, 1)
+    ElMessage.error('发送失败，消息包含敏感词或发送失败')
   }
 }
 
@@ -992,6 +1049,14 @@ const formatMessageData = (msg) => {
     baseMessage.receiverAvatarFrame = msg.receiverInfo.avatarFrame
   }
 
+  if (msg.extraData) {
+    baseMessage.fileName = msg.extraData.fileName
+    baseMessage.fileUrl = msg.extraData.fileUrl
+    baseMessage.thumbnailUrl = msg.extraData.thumbnailUrl
+    baseMessage.shareUrl = msg.extraData.ShareUrl
+    baseMessage.shareMsg = msg.extraData.ShareMsg
+  }
+
   if (baseMessage.contentType === 'text') {
     return {
       ...baseMessage,
@@ -1000,7 +1065,7 @@ const formatMessageData = (msg) => {
   } else {
     return {
       ...baseMessage,
-      content: msg.fileInfo?.fileUrl || msg.content,
+      content: msg.fileInfo?.fileUrl || msg.content || msg.extraData?.fileName,
     }
   }
 }
@@ -1057,15 +1122,26 @@ const clearChatHistory = async () => {
 // 切换表情选择器
 const toggleEmojiPicker = () => {
   console.log('切换表情选择器，当前状态:', showEmojiPicker.value)
-  
+
   // 直接切换，不在这里做额外操作
   showEmojiPicker.value = !showEmojiPicker.value
-  
+
   // 如果关闭，确保不留下定时器
   if (!showEmojiPicker.value) {
     // 不做额外操作，让子组件自己清理
   }
 }
+
+const closeFavoritePicker = () => { showFavoritePicker.value = false }
+const closeCommonPhrases = () => { showCommonPhrases.value = false }
+watch(showFavoritePicker, (val) => {
+  if (val) setTimeout(() => document.addEventListener('click', closeFavoritePicker), 0)
+  else document.removeEventListener('click', closeFavoritePicker)
+})
+watch(showCommonPhrases, (val) => {
+  if (val) setTimeout(() => document.addEventListener('click', closeCommonPhrases), 0)
+  else document.removeEventListener('click', closeCommonPhrases)
+})
 
 // 新增：处理 EmojiPicker 的 close 事件
 const handleEmojiPickerClose = () => {
@@ -1464,6 +1540,30 @@ const closeMessageMenu = () => {
   document.removeEventListener('click', closeMessageMenu)
 }
 
+// 收藏聊天资源（图片/视频）
+const favoriteMsg = async () => {
+  const msg = activeMessageMenu.value
+  if (!msg) return
+  try {
+    const res = await toggleChatResource({
+      imageUrl: msg.content,
+      mediaSource: 'public_source',
+      tags: 'chat_resource',
+      remark: '聊天资源收藏文件'
+    })
+    if (res.code === 0) {
+      ElMessage.success(res.msg || '收藏成功')
+    } else {
+      ElMessage.error(res.msg || '收藏失败')
+    }
+  } catch (error) {
+    console.error('收藏聊天资源失败:', error)
+    ElMessage.error('收藏失败，请稍后重试')
+  } finally {
+    closeMessageMenu()
+  }
+}
+
 const canWithdraw = (message) => {
   if (!message.createTime) return false
   if (message.status === 'withdrawn') return false
@@ -1648,10 +1748,9 @@ const loadInitialRealData = async () => {
 }
 
 const viewSystemNotification = (notification) => {
+  selectedNotification.value = notification
   socialApi.markAsRead(notification.id).then(res => {
-    if (res.code === 0) {
-      notification.isRead = true
-    }
+    if (res.code === 0) notification.isRead = true
   })
 }
 
@@ -1705,12 +1804,12 @@ const formatMessageTime = (time) => {
 const handleClickOutside = (event) => {
   // 如果 EmojiPicker 没有显示，直接返回
   if (!showEmojiPicker.value) return
-  
+
   // 如果点击的是表情按钮，不处理（让 EmojiPicker 自己决定）
   if (emojiButtonRef.value?.contains(event.target)) {
     return
   }
-  
+
   // 其他情况，延迟一点让子组件有机会处理
   setTimeout(() => {
     // 再次检查状态，避免重复关闭
@@ -1723,15 +1822,6 @@ const handleClickOutside = (event) => {
     }
   }, 10)
 }
-
-// 新增：监听 WebSocket 连接状态
-watch(() => userStore.wsConnected, (connected) => {
-  if (connected) {
-    ElMessage.success('已连接实时消息服务')
-  } else {
-    ElMessage.warning('实时消息服务已断开，正在尝试重连...')
-  }
-})
 
 // 监听 props.visible 变化
 watch(() => props.visible, (newVal) => {
@@ -1746,7 +1836,6 @@ watch(() => props.visible, (newVal) => {
 
 // 监听 targetUser 变化
 watch(() => props.targetUser, (newVal) => {
-  console.log('targetUser changed:', newVal)
   if (visible.value && newVal) {
     loadChatHistory()
     nextTick(() => {
@@ -1758,7 +1847,6 @@ watch(() => props.targetUser, (newVal) => {
 // 在组件挂载时监听新消息
 onMounted(() => {
   isComponentMounted.value = true
-  fetchAvatarFrame()
   loadInitialRealData()
   window.addEventListener('resize', handleResize)
   // 添加点击外部监听
@@ -2132,6 +2220,67 @@ const handleResize = () => {
   color: #999;
 }
 
+/* 通知详情弹窗 */
+.notification-detail-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5000;
+}
+
+.notification-detail-card {
+  background: white;
+  border-radius: 14px;
+  width: 90%;
+  max-width: 520px;
+  max-height: 80vh;
+  overflow: hidden;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.25);
+}
+
+.nd-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  color: white;
+}
+
+.nd-header h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.nd-close {
+  background: none;
+  border: none;
+  font-size: 22px;
+  color: white;
+  cursor: pointer;
+}
+
+.nd-body {
+  padding: 20px;
+}
+
+.nd-content {
+  font-size: 14px;
+  color: #333;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.nd-time {
+  margin-top: 12px;
+  font-size: 12px;
+  color: #999;
+}
+
 /* 聊天区域样式 */
 .chat-area {
   flex: 1;
@@ -2219,8 +2368,20 @@ const handleResize = () => {
   color: #999;
 }
 
-.chat-relation { font-size: 11px; color: #999; }
-.stranger-blocked-warning { margin-top: 4px; padding: 3px 10px; background: #fff3e0; color: #e65100; font-size: 11px; border-radius: 10px; display: inline-block; }
+.chat-relation {
+  font-size: 11px;
+  color: #999;
+}
+
+.stranger-blocked-warning {
+  margin-top: 4px;
+  padding: 3px 10px;
+  background: #fff3e0;
+  color: #e65100;
+  font-size: 11px;
+  border-radius: 10px;
+  display: inline-block;
+}
 
 .chat-actions {
   display: flex;
@@ -2435,6 +2596,13 @@ const handleResize = () => {
   padding: 5px 0;
 }
 
+/* Share banner */
+.share-banner { background: linear-gradient(135deg, #fff3cd, #ffe4b5); border: 1px solid #ffc107; border-radius: 10px; padding: 6px 10px; margin-bottom: 4px; }
+.share-banner-tag { font-size: 11px; font-weight: bold; color: #e67e22; margin-bottom: 2px; }
+.share-banner-text { font-size: 13px; color: #856404; margin-bottom: 3px; font-style: italic; }
+.share-banner-link { font-size: 12px; color: #667eea; text-decoration: none; }
+.share-banner-link:hover { color: #764ba2; text-decoration: underline; }
+
 .message-image img {
   max-width: 120px;
   max-height: 120px;
@@ -2631,8 +2799,16 @@ const handleResize = () => {
 }
 
 .emoji-picker-wrapper {
-  position: relative;
-  bottom: 400px;
+  position: fixed;
+  bottom: 160px;
+  left: 700px;
+  z-index: 1002;
+}
+
+.favorite-picker-wrapper {
+  position: fixed;
+   bottom: 560px;
+  left: 700px;
   z-index: 1002;
 }
 
@@ -3099,6 +3275,94 @@ const handleResize = () => {
 
 .message-item.sent .quoted-content {
   color: rgba(255, 255, 255, 0.9);
+}
+
+.quote-thumbnail {
+  max-width: 60px;
+  max-height: 40px;
+  border-radius: 4px;
+  vertical-align: middle;
+}
+
+/* 常用语下拉 */
+.common-phrases-dropdown {
+  max-height: 200px;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid #e8e8e8;
+  border-radius: 8px;
+  box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.1);
+  margin-bottom: 8px;
+  z-index: 100;
+}
+
+.phrase-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.phrase-item:hover {
+  background: #f5f7fa;
+}
+
+.phrase-item:not(:last-child) {
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.phrase-text {
+  font-size: 13px;
+  color: #333;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phrase-lang {
+  font-size: 11px;
+  color: #999;
+  margin-left: 8px;
+  flex-shrink: 0;
+}
+
+/* Language tabs */
+.cp-lang-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #ffecef;
+  background: #fff9fa;
+}
+
+.cp-lang-tab {
+  padding: 3px 10px;
+  border: 1px solid #ffecef;
+  border-radius: 12px;
+  background: #fff;
+  color: #ff69b4;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.cp-lang-tab:hover {
+  background: #fff0f5;
+}
+
+.cp-lang-tab.active {
+  background: #ff69b4;
+  color: #fff;
+  border-color: #ff69b4;
+}
+
+.cp-phrases {
+  max-height: 240px;
+  overflow-y: auto;
 }
 
 /* 右键菜单新增样式 */

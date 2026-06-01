@@ -221,6 +221,7 @@ public class GroupCacheService {
 
     public void evictGroupOnMemberChange(String groupId, Integer userId) {
         evictGroupMembersCache(groupId);
+        evictGroupInfoCache(groupId);  // 成员数变化
         evictMyGroupsCache(userId);
     }
 

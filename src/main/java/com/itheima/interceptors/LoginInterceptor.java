@@ -1,8 +1,10 @@
 package com.itheima.interceptors;
 
 import com.itheima.pojo.Result;
+import com.itheima.service.impl.DailyLoginService;
 import com.itheima.utils.JwtTokenService;
 import com.itheima.utils.JwtUtil;
+import com.itheima.utils.RequestUtils;
 import com.itheima.utils.ThreadLocalUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -20,6 +22,8 @@ public class LoginInterceptor implements HandlerInterceptor {
     private final JwtUtil jwtUtil;
 
     private final JwtTokenService jwtTokenService;
+
+    private final DailyLoginService dailyLoginService;
 
 
     @Override
@@ -51,6 +55,14 @@ public class LoginInterceptor implements HandlerInterceptor {
 
             // 5. 把业务数据放入ThreadLocal中
             ThreadLocalUtil.set(claims);
+
+            // 6. 每日登录检查（Redis SETNX保证每日仅首次触发，实际更新异步执行不阻塞请求）
+            Integer userId = (Integer) claims.get("id");
+            if (userId != null) {
+                String clientIp = RequestUtils.getClientIp(request);
+                dailyLoginService.processDailyLogin(userId, clientIp);
+            }
+
             return true;
 
         } catch (Exception e) {

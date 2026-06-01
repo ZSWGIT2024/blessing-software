@@ -309,11 +309,12 @@
 
     <!-- 模态框 -->
     <LightBox2 v-if="showLightbox" ref="lightbox" :mediaItems="mediaItems" :initialIndex="selectedIndex"
-      @close="showLightbox = false" />
+      @close="showLightbox = false" @deleted="handleLightboxDeleted" @updated="handleLightboxUpdated" />
     <!-- 模态框部分修改 -->
     <!-- 在模板中替换原来的 VideoPlayer -->
     <VideoModal v-if="showVideoPlayer" :show="showVideoPlayer" :video="selectedVideo"
-      @close="showVideoPlayer = false" />
+      @close="showVideoPlayer = false" @deleted="handleLightboxDeleted"
+      @updated="handleLightboxUpdated" @like-updated="handleLightboxLikeUpdated" />
   </div>
 </template>
 
@@ -377,11 +378,11 @@ const tabs = ref([
     label: '视频',
     icon: 'iconfont icon-shipin'
   },
-  {
-    value: 'posts',
-    label: '动态',
-    icon: 'iconfont icon-tiezi'
-  }
+  // {
+  //   value: 'posts',
+  //   label: '动态',
+  //   icon: 'iconfont icon-tiezi'
+  // }
 ])
 
 // 计算滑动条位置
@@ -497,10 +498,7 @@ const currentContent = computed(() => {
 
 // 切换内容类型
 const switchContentType = async (type) => {
-  console.log('切换内容类型:', type, '当前类型:', contentType.value)
-
   if (contentType.value === type) {
-    console.log('已经是当前类型，无需切换')
     return
   }
 
@@ -515,21 +513,22 @@ const switchContentType = async (type) => {
 
     // 确保有用户ID
     if (userId.value) {
-      console.log('开始获取媒体数据，用户ID:', userId.value)
       await fetchMediaData()
     } else {
       console.warn('用户ID为空，无法获取媒体数据')
     }
   } else {
+    ElMessage.warning('动态内容暂未开放')
+    return
     // 切换到动态标签
-    console.log('切换到动态标签')
+    // console.log('切换到动态标签')
 
-    // 清除图片视频数据
-    allPhotos.value = []
-    allVideos.value = []
+    // // 清除图片视频数据
+    // allPhotos.value = []
+    // allVideos.value = []
 
-    // 获取动态数据
-    await fetchPostsData()
+    // // 获取动态数据
+    // await fetchPostsData()
   }
 }
 
@@ -575,77 +574,67 @@ const fetchMediaData = async () => {
       order: order.value
     }
 
-    console.log('请求参数:', params)
-
     let response1
     let response2
 
     if (currentStatus.value === 'all') {
-      console.log('调用 getAllStatusMediaByUserService和getAllStatusSubmitByUserService')
       response1 = await getAllStatusMediaByUserService(params)
       response2 = await getAllStatusSubmitByUserService(params)
     } else if (currentStatus.value === 'active') {
       params.status = currentStatus.value
-      console.log('调用 getUserActiveMediaService')
       response1 = await getUserActiveMediaService(params.userId, params)
       response2 = await getUserActiveSubmitService(params.userId, params)
     } else if (currentStatus.value === 'pending') {
       params.status = currentStatus.value
-      console.log('调用 getUserPendingMediaService')
       response1 = await getUserPendingMediaService(params.userId, params)
       response2 = await getUserPendingSubmitService(params.userId, params)
     } else if (currentStatus.value === 'hidden') {
       params.status = currentStatus.value
-      console.log('调用 getUserHiddenMediaService')
       response1 = await getUserHiddenMediaService(params.userId, params)
       response2 = await getUserHiddenSubmitService(params.userId, params)
     }
-
-    console.log('API响应:', response1, response2)
-
     if (response1 || response2) {
-      console.log('响应数据:', response1.data, response2.data)
-      const mediaList = response1.data.items.concat(response2.data.items)
-
-      console.log(`获取到 ${mediaList.length} 个媒体文件`)
+      const items1 = (response1?.data?.items || []).map(i => ({ ...i, _src: 'media' }))
+      const items2 = (response2?.data?.items || []).map(i => ({ ...i, _src: 'submit' }))
+      // 合并去重（同一媒体可能同时出现在两个API响应中）
+      const mediaList = items1.concat(items2)
+      const seen = new Set()
+      const deduped = mediaList.filter(item => {
+        const key = `${item.mediaType || 'img'}-${item.id}`
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
 
       if (contentType.value === 'photos') {
-        allPhotos.value = mediaList
-        console.log('图片数据已更新')
+        allPhotos.value = deduped
       } else if (contentType.value === 'videos') {
-        allVideos.value = mediaList
-        console.log('视频数据已更新')
+        allVideos.value = deduped
       }
 
       // 更新分页信息
-      totalItems.value = response1.data.total + response2.data.total
-      totalPages.value = Math.ceil(totalItems.value / pageSize.value / 2)
+      totalItems.value = (response1?.data?.total || 0) + (response2?.data?.total || 0)
+      totalPages.value = Math.max(1, Math.ceil(totalItems.value / pageSize.value / 2))
       // 更新统计信息
-      updateStats(mediaList)
-      console.log('统计信息已更新:', stats.value)
+      updateStats(deduped)
     } else {
-      console.warn('响应数据为空或格式不正确')
       allPhotos.value = []
       allVideos.value = []
     }
   } catch (err) {
     error.value = err
-    console.error('获取媒体数据失败详情:')
-    console.error('错误信息:', err.message)
-    console.error('错误堆栈:', err.stack)
+    console.error('获取媒体数据失败:', err.message)
 
     // 如果是401错误，可能是用户未登录
     if (err.response && err.response.status === 401) {
       ElMessage.error('请先登录后再查看内容')
     } else if (err.response && err.response.status === 404) {
-      console.log('用户暂无媒体内容')
       ElMessage.info('用户暂无媒体内容')
       allPhotos.value = []
       allVideos.value = []
     }
   } finally {
     isLoading.value = false
-    console.log('=== 数据获取完成 ===')
   }
 }
 // 更新统计信息
@@ -665,12 +654,13 @@ const updateStats = (mediaList) => {
 
 // Lightbox相关
 const mediaItems = computed(() => {
-  return currentContent.value.map(item => ({
-    url: item.filePath,
-    alt: item.filename,
-    caption: item.description || item.filename,
-    ...item
-  }))
+  return currentContent.value.map(item => {
+    // 直接在原对象上补字段，不创建新对象，确保 LightBox2 中的变更（如 viewCount++）能同步回来
+    if (!item.url) item.url = item.filePath
+    if (!item.alt) item.alt = item.filename
+    if (!item.caption) item.caption = item.description || item.filename
+    return item
+  })
 })
 
 const selectedIndex = computed(() => {
@@ -698,12 +688,44 @@ const openLightbox = (item) => {
   })
 }
 
+/** LightBox2中删除作品后从列表中移除 */
+const handleLightboxDeleted = (deletedId) => {
+  if (contentType.value === 'photos') {
+    allPhotos.value = allPhotos.value.filter(item => item.id !== deletedId)
+  } else if (contentType.value === 'videos') {
+    allVideos.value = allVideos.value.filter(item => item.id !== deletedId)
+  }
+  totalItems.value = Math.max(0, totalItems.value - 1)
+}
+
+/** LightBox2中编辑作品后更新列表中对应项 */
+const handleLightboxUpdated = (updatedData) => {
+  const list = contentType.value === 'photos' ? allPhotos.value : allVideos.value
+  const item = list.find(i => i.id === updatedData.id)
+  if (item) {
+    if (updatedData.filename) item.filename = updatedData.filename
+    if (updatedData.title) item.title = updatedData.title
+    if (updatedData.description) item.description = updatedData.description
+    if (updatedData.isPublic !== undefined) item.isPublic = updatedData.isPublic
+  }
+}
+
+/** VideoModal/LightBox2点赞后同步状态 */
+const handleLightboxLikeUpdated = (data) => {
+  const list = contentType.value === 'photos' ? allPhotos.value : allVideos.value
+  const item = list.find(i => i.id === data.id)
+  if (item) {
+    if (data.liked !== undefined) item.liked = data.liked
+    if (data.likeCount !== undefined) item.likeCount = data.likeCount
+  }
+}
+
 // 点赞/取消点赞
 const toggleLike = async (item) => {
   try {
     let response
-    //如果category字段中包含'AI'，则调用toggleLikeService，否则调用toggleLikeSubmitService
-    if (item.category && item.category.includes('AI')) {
+    const isAI = item._src === 'media' || (item._src !== 'submit' && (item.category || '').includes('（AI）'))
+    if (isAI) {
       response = await toggleLikeService(item.id, currentUserId)
     } else {
       response = await toggleLikeSubmitService(item.id, currentUserId)
@@ -731,7 +753,8 @@ const toggleLike = async (item) => {
 // 收藏/取消收藏
 const toggleFavorite = async (item) => {
   try {
-    const res = await toggleFavApi({ mediaId: item.id })
+    const mediaSource = (item._src === 'media' || (item._src !== 'submit' && (item.category || '').includes('（AI）'))) ? 'user_media' : 'submit_media'
+    const res = await toggleFavApi({ mediaId: item.id, mediaSource, userId: userStore.currentUser?.id })
     if (res.code === 0) {
       item.faved = !item.faved
       ElMessage.success(item.faved ? '收藏成功' : '已取消收藏')
@@ -794,7 +817,6 @@ const playVideo = (item) => {
     }
 
     showVideoPlayer.value = true
-    console.log('打开视频播放器，视频路径:', selectedVideo.value.filePath)
   } else {
     ElMessage.warning(item.status === 'pending' ? '视频正在审核中，暂无法播放' : '视频未通过审核')
   }
@@ -1046,13 +1068,11 @@ const filteredPosts = computed(() => {
 
 // 修改 fetchPostsData 方法
 const fetchPostsData = async () => {
-  console.log('开始获取动态数据')
   isLoading.value = true
 
   try {
     // 如果已经有模拟数据，就直接使用
     if (posts.value.length > 0) {
-      console.log('使用现有动态数据:', posts.value.length, '条')
       return
     }
 
@@ -1085,9 +1105,7 @@ const fetchPostsData = async () => {
     ]
 
     posts.value = mockPosts
-    console.log('动态数据获取成功:', posts.value.length, '条')
   } catch (error) {
-    console.error('获取动态数据失败:', error)
     error.value = error
   } finally {
     isLoading.value = false
@@ -1096,8 +1114,6 @@ const fetchPostsData = async () => {
 
 // 修改 fetchData 方法
 const fetchData = () => {
-  console.log('刷新数据，当前内容类型:', contentType.value)
-
   if (contentType.value === 'photos' || contentType.value === 'videos') {
     fetchMediaData()
   } else if (contentType.value === 'posts') {
@@ -1115,7 +1131,6 @@ const likePost = (post) => {
   }
 
   // 这里可以添加API调用
-  console.log('点赞动态:', post.id, '当前点赞数:', post.likes)
 }
 
 // 添加评论功能
@@ -1135,7 +1150,6 @@ const commentPost = (post) => {
     post.comments = post.comments || []
     post.comments.push(newComment)
 
-    console.log('添加评论:', newComment)
   }
 }
 
@@ -1151,7 +1165,6 @@ const sharePost = (post) => {
       alert('复制失败，请手动复制链接')
     })
 
-  console.log('分享动态:', post.id)
 }
 
 // 修改时间格式化函数

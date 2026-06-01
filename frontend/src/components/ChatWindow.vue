@@ -121,14 +121,13 @@ const presetBackgrounds = [
   { name: '图4', url: '/images/路人女主的养成方法 (8).jpg' },
   { name: '图5', url: '/images/路人女主的养成方法 (9).jpg' },
   { name: '图6', url: '/images/路人女主的养成方法 (11).jpg' },
-  { name: '动图1', url: '/images/路人女主的养成方法 (12).jpg' },
-  { name: '动图2', url: '/images/路人女主的养成方法 (13).jpg' },
-  { name: '动图3', url: '/images/路人女主的养成方法 (14).jpg' },
-  { name: '动图4', url: '/images/路人女主的养成方法 (15).jpg' },
-  { name: '动图5', url: '/images/路人女主的养成方法 (17).jpg' },
-  { name: '动图6', url: '/images/路人女主的养成方法 (18).jpg' },
-  { name: '动图7', url: '/images/路人女主的养成方法 (19).jpg' },
-  { name: '动图8', url: '/images/路人女主的养成方法 (20).jpg' }
+  { name: '图7', url: '/images/路人女主的养成方法 (12).jpg' },
+  { name: '图8', url: '/images/路人女主的养成方法 (13).jpg' },
+  { name: '图9', url: '/images/路人女主的养成方法 (14).jpg' },
+  { name: '图10', url: '/images/路人女主的养成方法 (15).jpg' },
+  { name: '图11', url: '/images/路人女主的养成方法 (17).jpg' },
+  { name: '图12', url: '/images/路人女主的养成方法 (19).jpg' },
+  { name: '图13', url: '/images/路人女主的养成方法 (20).jpg' }
 ]
 
 const selectBg = (url) => {
@@ -191,15 +190,15 @@ const handlePrivateMessage = (user) => { messageTarget.value = user; showPrivate
   left: 50%;
   transform: translateX(-50%);
   bottom: 50px;
-  width: 1300px;
+  width: 1200px;
   height: 800px;
   background: rgba(255, 240, 245, 0.9);
   border-radius: 15px 15px 0 0;
-  box-shadow: 0 0 20px rgba(18, 230, 88, 0.7);
+  box-shadow: 0 0 40px rgba(241, 27, 188, 0.7);
   z-index: 999;
   transition: all 0.3s ease;
 }
-.chat-window.chat-collapsed { height: 1px; bottom: 10px; }
+.chat-window.chat-collapsed {width: 600px; height: 1px; bottom: 10px; }
 
 .chat-header {
   display: flex;

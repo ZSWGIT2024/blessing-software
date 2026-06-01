@@ -101,6 +101,18 @@
               <span class="data-value">{{ v }}</span>
             </div>
           </div>
+          <div v-if="systemInfo.database">
+            <div class="data-row" v-for="(v, k) in systemInfo.database" :key="'db-'+k">
+              <span class="data-label">DB {{ formatKey(k) }}</span>
+              <span :class="['data-value', { error: v === 'DOWN', success: v === 'UP' }]">{{ v }}</span>
+            </div>
+          </div>
+          <div v-if="systemInfo.redis">
+            <div class="data-row" v-for="(v, k) in systemInfo.redis" :key="'redis-'+k">
+              <span class="data-label">Redis {{ formatKey(k) }}</span>
+              <span :class="['data-value', { error: v === 'DOWN', success: v === 'UP' }]">{{ v }}</span>
+            </div>
+          </div>
         </div>
         <div v-else class="panel-empty">暂无数据</div>
       </div>
@@ -159,8 +171,10 @@ function formatKey(key) {
     onlineUsers: '在线用户', todayLogins: '今日登录', todayFails: '今日失败',
     failRate: '失败率', avgLoginPerDay: '日均登录',
     totalMemory: '总内存', freeMemory: '空闲内存', maxMemory: '最大内存',
-    availableProcessors: '可用处理器',
-    osName: '操作系统', osVersion: '系统版本', javaVersion: 'Java版本', serverTime: '服务器时间'
+    availableProcessors: '可用处理器', uptime: '运行时长',
+    osName: '操作系统', osVersion: '系统版本', javaVersion: 'Java版本',
+    serverTime: '服务器时间', appStartTime: '应用启动时间',
+    status: '状态', url: '连接URL', dbProductName: '数据库类型', error: '错误信息'
   }
   return map[key] || key
 }
@@ -220,6 +234,7 @@ function formatKey(key) {
 .data-label { color: #666; font-size: 13px; }
 .data-value { color: #333; font-weight: 500; }
 .data-value.error { color: #f5222d; }
+.data-value.success { color: #52c41a; }
 .badge { background: #e6f7ff; color: #1890ff; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
 
 /* Tab */

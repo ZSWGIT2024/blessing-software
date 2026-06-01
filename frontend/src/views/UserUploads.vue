@@ -1,9 +1,9 @@
 <template>
-  <div class="upload-page-overlay" @click.self="emit('close')">
+  <div class="upload-page-overlay">
     <div class="upload-page">
       <div class="upload-header">
         <h2>上传媒体作品</h2>
-        <button class="close-btn" @click="emit('close')">✕</button>
+        <button class="close-btn" @click="handleClose">✕</button>
       </div>
 
       <!-- Status Bar -->
@@ -14,6 +14,11 @@
           <span v-if="dailyLimit < 0">（无限上传）</span>
           <span v-if="vipLabel" class="vip-tag">{{ vipLabel }}</span>
         </div>
+        <div class="video-upload-info" v-if="!canUploadVideo">
+          <span v-if="userLevel < 4 && !isVip">🎬 上传视频需达到 <b>Lv.4</b>（当前 Lv.{{ userLevel }}）或成为VIP</span>
+          <span v-else-if="canUploadVideo" class="video-allowed">🎬 可以上传视频</span>
+        </div>
+        <button class="guidelines-btn" @click="showGuidelines = true">📋 上传须知</button>
       </div>
 
       <!-- Drop Zone -->
@@ -25,7 +30,7 @@
         <div class="drop-content">
           <span class="drop-icon">📁</span>
           <p>拖拽文件到此处，或点击选择</p>
-          <p class="drop-hint">图片批量上传（单张≤30MB，最多10张），视频单独上传（≤500MB）</p>
+          <p class="drop-hint">图片支持jpg、jpeg、png等格式批量上传（单张≤30MB，一次最多10张），视频只能单独上传，支持mp4、avi、mov等格式（≤500MB）</p>
         </div>
       </div>
 
@@ -35,7 +40,14 @@
           :class="{ 'card-success': f.status === 'success', 'card-uploading': f.status === 'uploading', 'card-failed': f.status === 'failed' }">
           <div class="card-preview">
             <img v-if="f.previewUrl" :src="f.previewUrl" class="card-thumb" />
+            <div v-else-if="f.isVideo" class="card-thumb-placeholder">🎬</div>
             <div v-else class="card-thumb-placeholder">⏯️</div>
+            <button v-if="f.isVideo && f.status !== 'uploading' && !f.previewUrl" class="cover-upload-btn" @click.stop="handleCoverUpload(f)" title="上传视频封面">
+              📷 上传封面
+            </button>
+            <button v-if="f.isVideo && f.status !== 'uploading' && f.previewUrl" class="cover-change-btn" @click.stop="handleCoverUpload(f)" title="更换封面">
+              📷 更换封面
+            </button>
             <div v-if="f.status === 'uploading'" class="card-progress">
               <div class="progress-bar"><div class="progress-fill" :style="{ width: f.progress + '%' }"></div></div>
               <div class="progress-detail">
@@ -63,13 +75,6 @@
                   <option v-for="c in categoryOptions" :key="c.value" :value="c.label">{{ c.label }}</option>
                 </select>
               </div>
-              <div class="edit-field">
-                <label>可见性</label>
-                <select v-model="f.editPublic">
-                  <option :value="true">公开</option>
-                  <option :value="false">私有</option>
-                </select>
-              </div>
             </div>
             <div class="card-actions">
               <template v-if="f.status === 'uploading'">
@@ -86,12 +91,13 @@
 
       <!-- Bottom Bar -->
       <div v-if="files.length > 0" class="bottom-bar">
+      <p class="warning-tag">***请注意根据实际情况选择全选按钮***</p>
         <div class="bottom-options">
           <label class="checkbox-label" @click="globalIsAI = !globalIsAI">
-            <span class="checkbox-box" :class="{ checked: globalIsAI }">{{ globalIsAI ? '☑' : '☐' }}</span> 是否AI作品
+            <span title="全选按钮" class="checkbox-box" :class="{ checked: globalIsAI }">{{ globalIsAI ? '☑' : '☐' }}</span> 是否AI生成作品
           </label>
           <label class="checkbox-label" @click="globalIsPublic = !globalIsPublic">
-            <span class="checkbox-box" :class="{ checked: globalIsPublic }">{{ globalIsPublic ? '☑' : '☐' }}</span> 公开
+            <span title="全选按钮" class="checkbox-box" :class="{ checked: globalIsPublic }">{{ globalIsPublic ? '☑' : '☐' }}</span> 是否公开展示作品
           </label>
         </div>
         <div class="bottom-right">
@@ -105,17 +111,93 @@
       <div v-if="submitResult" class="submit-result" :class="{ 'result-ok': submitResult.ok, 'result-err': !submitResult.ok }">
         {{ submitResult.msg }}
       </div>
+
+      <!-- 上传须知弹窗 -->
+      <div v-if="showGuidelines" class="guidelines-overlay" @click.self="showGuidelines = false">
+        <div class="guidelines-modal">
+          <div class="guidelines-header">
+            <h2>📋 上传须知</h2>
+            <button class="gclose-btn" @click="showGuidelines = false">✕</button>
+          </div>
+          <div class="guidelines-body">
+            <div class="guide-section">
+              <h3>📌 内容规范</h3>
+              <ul>
+                <li>上传内容必须为原创或已获得合法授权的作品，<b>严禁侵犯他人版权</b></li>
+                <li>禁止上传暴力、色情、政治敏感、赌博、诈骗等违法违规内容</li>
+                <li>禁止上传包含恶意代码、病毒或钓鱼链接的文件</li>
+                <li>不得冒充他人身份或盗用他人作品</li>
+              </ul>
+            </div>
+            <div class="guide-section">
+              <h3>🖼️ 图片要求</h3>
+              <ul>
+                <li>格式支持：JPG、JPEG、PNG、GIF、WebP、BMP、SVG</li>
+                <li>单张图片最大 <b>30MB</b></li>
+                <li>建议分辨率不低于 1920×1080（Full HD）</li>
+                <li>请勿上传模糊、严重压缩或带水印的低质量图片</li>
+                <li>一次最多上传 <b>10张</b> 图片</li>
+              </ul>
+            </div>
+            <div class="guide-section">
+              <h3>🎬 视频要求</h3>
+              <ul>
+                <li>格式支持：MP4、AVI、MOV、MKV、FLV、WMV、WebM</li>
+                <li>单个视频最大 <b>500MB</b></li>
+                <li>建议分辨率不低于 1080P，帧率 ≥24fps</li>
+                <li>视频时长建议 10秒～30分钟，过长视频建议分段上传</li>
+                <li>视频<b>只能单独上传</b>，不能与图片一起批量上传</li>
+                <li>需 <b>Lv.4</b> 或成为 VIP 才能上传视频</li>
+              </ul>
+            </div>
+            <div class="guide-section">
+              <h3>⚖️ 审核与奖励</h3>
+              <ul>
+                <li>所有上传作品将进入<b>人工审核</b>，审核通过后才会公开展示</li>
+                <li>超过 <b>48小时</b> 未审核的作品将自动通过</li>
+                <li>审核通过后每个作品获得 <b>+5经验 +5电力</b>（每日上限10次）</li>
+                <li>审核未通过的作品状态会变为「已拒绝」，不会获得奖励</li>
+                <li>严禁刷上传次数获取电力，违规者将封禁账号</li>
+              </ul>
+            </div>
+            <div class="guide-section">
+              <h3>🤖 AI生成作品规范</h3>
+              <ul>
+                <li><b>质量要求：</b>AI生成作品需具备基本视觉质量，不得上传纯噪点、未完成的半成品或明显低质量的AI图片。建议分辨率不低于 1920×1080，避免出现明显的手指畸形、文字扭曲等常见AI生成缺陷</li>
+                <li><b>隐私要求：</b>禁止上传AI生成的他人肖像（包括但不限于公众人物、普通用户的AI换脸/换装图片），未经本人同意不得使用AI生成或处理他人形象。AI生成的人物若涉及真实人物特征，需获得授权</li>
+                <li><b>版权要求：</b>使用AI工具生成的作品，您需确认所使用的AI模型服务条款允许将生成内容用于公开发布。若使用了特定艺术家的风格或作品作为输入，需确保不侵犯原作者的权益。平台建议在上传时标记为"AI生成作品"</li>
+                <li><b>法律合规：</b>禁止利用AI生成任何违法违规内容，包括但不限于：色情/软色情内容、暴力恐怖内容、政治敏感内容、虚假信息（如伪造的新闻图片、虚假人物肖像）、歧视性内容。违者将按违规处理条款严肃处理，情节严重者将移交相关执法部门</li>
+                <li><b>标识要求：</b>根据相关法规要求，AI生成或合成的内容应当以显著方式标识。上传AI作品时请勾选"是否AI生成作品"，平台将自动添加AI标识</li>
+              </ul>
+            </div>
+            <div class="guide-section warning">
+              <h3>⚠️ 违规处理</h3>
+              <ul>
+                <li>首次违规：作品下架 + 警告通知</li>
+                <li>二次违规：禁言 24小时 + 清空收益</li>
+                <li>严重或多次违规：永久封禁账号</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
+
+    <!-- 封面裁剪弹窗 -->
+    <CoverCropper :visible="showCoverCropper" :file="pendingCoverFile"
+      @confirm="handleCoverCropConfirm" @cancel="showCoverCropper = false; pendingCoverFile = null; pendingCoverEntry = null" />
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserInfoStore } from '@/stores/userInfo'
 import { batchMediaService } from '@/api/media'
 import { batchSubmitService } from '@/api/submit'
 import { compressImage } from '@/utils/compressImage'
+import { useGlobalCoinToast } from '@/composables/useCoinToast'
+import CoverCropper from '@/components/CoverCropper.vue'
 
 const emit = defineEmits(['close', 'upload-success'])
 const userInfoStore = useUserInfoStore()
@@ -125,13 +207,21 @@ const fileInput = ref(null)
 const isDragOver = ref(false)
 const submitting = ref(false)
 const submitResult = ref(null)
+const showGuidelines = ref(false)
+const coinToast = useGlobalCoinToast()
+const showCoverCropper = ref(false)
+const pendingCoverFile = ref(null)
+const pendingCoverEntry = ref(null)
 
 // Category options
 const categoryOptions = [
   { value: 'life', label: '生活随拍' }, { value: 'work', label: '工作相关' },
   { value: 'pet', label: '萌宠' }, { value: 'scenery', label: '自然风景' },
   { value: 'portrait', label: '人像摄影' }, { value: 'art', label: '艺术画' },
-  { value: 'anime', label: '二次元' }, { value: 'other', label: '其他' }
+  { value: 'anime', label: '二次元' }, { value: 'game', label: '游戏相关' }, 
+  { value: 'food', label: '美食' }, { value: 'travel', label: '旅行' },
+  { value: 'sport', label: '运动' }, { value: 'tech', label: '科技' },
+  { value: 'music', label: '音乐' }, { value: 'other', label: '其他' }
 ]
 
 // Global options
@@ -150,12 +240,31 @@ const vipLabel = computed(() => {
   const vt = userInfoStore.currentUser?.vipType || 0
   return ['', '月度VIP', '季度VIP', '年度VIP', '终身VIP'][vt] || ''
 })
+const userLevel = computed(() => userInfoStore.currentUser?.level || 1)
+const isVip = computed(() => (userInfoStore.currentUser?.vipType || 0) > 0)
+const canUploadVideo = computed(() => isVip.value || userLevel.value >= 4)
 
 const files = reactive([])
 const successCount = computed(() => files.filter(f => f.status === 'success').length)
 const uploadingCount = computed(() => files.filter(f => f.status === 'uploading').length)
 
 let idCounter = 0
+
+// 关闭窗口前检查是否有未完成的上传内容
+const handleClose = () => {
+  const hasActive = files.some(f => f.status === 'uploading' || f.status === 'pending')
+  if (hasActive) {
+    ElMessageBox.confirm('您有正在进行中的上传任务，关闭窗口将丢失所有未完成的内容，确定要关闭吗？', '确认关闭', {
+      confirmButtonText: '确定关闭',
+      cancelButtonText: '取消',
+      type: 'warning'
+    }).then(() => {
+      emit('close')
+    }).catch(() => {})
+  } else {
+    emit('close')
+  }
+}
 
 const fetchDailyInfo = async () => {
   try {
@@ -182,26 +291,75 @@ const addFiles = (fileList) => {
   const videos = fileList.filter(f => f.type.startsWith('video/'))
   for (const f of images) { if (f.size > 30 * 1024 * 1024) { ElMessage.error(`图片 ${f.name} 超过30MB`); return } }
   for (const f of videos) { if (f.size > 500 * 1024 * 1024) { ElMessage.error(`视频 ${f.name} 超过500MB`); return } }
-  if (videos.length > 1) { ElMessage.error('视频只能单独上传'); return }
+  if (videos.length > 1 || (videos.length > 0 && images.length > 0)) { ElMessage.error('视频只能单独上传'); return }
   const all = [...images, ...videos]
   if (all.length + files.length > 10) { ElMessage.error('一次最多上传10张图片'); return }
   for (const file of all) startUpload(file)
 }
 
+const uploadCoverForVideo = async (entry) => {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'image/*'
+    input.onchange = async (e) => {
+      const f = e.target.files?.[0]
+      if (!f) { resolve(null); return }
+      if (f.size > 5 * 1024 * 1024) { ElMessage.error('封面图片不能超过5MB'); resolve(null); return }
+      pendingCoverFile.value = f
+      pendingCoverEntry.value = entry
+      // 保存 resolve 以便裁剪完成后使用
+      pendingCoverEntry.value._resolveCover = resolve
+      showCoverCropper.value = true
+    }
+    input.click()
+  })
+}
+
+const handleCoverCropConfirm = async (croppedFile) => {
+  showCoverCropper.value = false
+  const entry = pendingCoverEntry.value
+  const resolve = entry?._resolveCover
+  pendingCoverFile.value = null
+  pendingCoverEntry.value = null
+
+  if (!croppedFile || !resolve) { resolve?.(null); return }
+  try {
+    const result = await uploadToOss(croppedFile, new AbortController(), () => {})
+    if (entry) {
+      entry.previewUrl = result.fileUrl
+      entry.thumbnailUrl = result.fileUrl
+    }
+    resolve(result.fileUrl)
+  } catch (_) {
+    ElMessage.error('封面上传失败')
+    resolve(null)
+  }
+}
+
 const startUpload = async (file) => {
   if (dailyRemaining.value === 0) { ElMessage.error('今日上传次数已达上限'); return }
+  if (file.type.startsWith('video/') && !canUploadVideo.value) { ElMessage.error(`上传视频需达到Lv.4（当前Lv.${userLevel.value}）或成为VIP`); return }
   const id = 'uf_' + (++idCounter) + '_' + Date.now()
   const startTs = Date.now()
   const totalSize = file.size
   let lastBytes = 0, lastTs = startTs
 
+  const isVideo = file.type.startsWith('video/')
   const entry = reactive({
     id, name: file.name, size: file.size, progress: 0, eta: 0,
     status: 'uploading', fileUrl: null, error: null,
     previewUrl: null, fileObj: file, controller: null,
-    editName: '', editDesc: '', editCategory: '生活随拍', editPublic: true
+    editName: '', editDesc: '', editCategory: '生活随拍',
+    thumbnailUrl: null, isVideo,
+    width: null, height: null
   })
-  if (file.type.startsWith('image/')) entry.previewUrl = URL.createObjectURL(file)
+  if (file.type.startsWith('image/')) {
+    entry.previewUrl = URL.createObjectURL(file)
+    extractImageDimensions(file).then(dims => {
+      if (dims) { entry.width = dims.width; entry.height = dims.height }
+    }).catch(() => {})
+  }
   files.push(entry)
 
   try {
@@ -280,6 +438,14 @@ const uploadViaBackend = (file, controller, onProgress) => new Promise((resolve,
   xhr.send(fd)
 })
 
+const handleCoverUpload = async (entry) => {
+  const url = await uploadCoverForVideo(entry)
+  if (url) {
+    entry.previewUrl = url
+    entry.thumbnailUrl = url
+  }
+}
+
 const cancelFile = (fid) => { const e = files.find(f => f.id === fid); if (e?.controller) e.controller.abort() }
 const retryFile = (fid) => { const i = files.findIndex(f => f.id === fid); if (i === -1 || !files[i].fileObj) return; const f = files[i]; files.splice(i, 1); startUpload(f.fileObj) }
 const removeFile = (fid) => { const i = files.findIndex(f => f.id === fid); if (i === -1) return; const f = files[i]; if (f.controller) f.controller.abort(); if (f.previewUrl) URL.revokeObjectURL(f.previewUrl); files.splice(i, 1) }
@@ -290,6 +456,19 @@ const guessMimeType = (file) => {
   const ext = (file.name || '').split('.').pop()?.toLowerCase()
   const map = { jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', gif:'image/gif', webp:'image/webp', bmp:'image/bmp', svg:'image/svg+xml', mp4:'video/mp4', avi:'video/x-msvideo', mov:'video/quicktime', mkv:'video/x-matroska', webm:'video/webm', flv:'video/x-flv', wmv:'video/x-ms-wmv', mp3:'audio/mpeg', wav:'audio/wav', pdf:'application/pdf' }
   return map[ext] || 'application/octet-stream'
+}
+
+function extractImageDimensions(file) {
+  return new Promise((resolve) => {
+    const img = new Image()
+    const url = URL.createObjectURL(file)
+    img.onload = () => {
+      URL.revokeObjectURL(url)
+      resolve({ width: img.naturalWidth, height: img.naturalHeight })
+    }
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(null) }
+    img.src = url
+  })
 }
 
 const formatEta = (s) => { if (s <= 0) return ''; if (s < 60) return Math.ceil(s) + '秒'; return Math.ceil(s / 60) + '分钟' }
@@ -306,15 +485,18 @@ const submitAll = async () => {
       const fObj = f.fileObj
       return {
         fileUrl: f.fileUrl,
-        fileName: f.editName || f.name,           // 用户编辑的标题
-        originalName: fObj?.name || f.name,         // 原始文件名（如 123.jpg）
+        fileName: f.editName || f.name,
+        originalName: fObj?.name || f.name,
         mimeType: guessMimeType(fObj) || 'application/octet-stream',
         description: f.editDesc || '',
         category: cat,
         isPublic: globalIsPublic.value,
         mediaType: fObj?.type?.startsWith('video/') ? 'video' : 'image',
         fileSize: f.fileSize || f.size,
-        wall: Math.random() > 0.5 ? 'left' : 'right'
+        width: f.width || null,
+        height: f.height || null,
+        wall: Math.random() > 0.5 ? 'left' : 'right',
+        thumbnailPath: f.thumbnailUrl || null
       }
     })
 
@@ -325,6 +507,7 @@ const submitAll = async () => {
     if (res.code === 0) {
       const count = res.data?.length || items.length
       submitResult.value = { ok: true, msg: `成功发布 ${count} 个作品！` }
+      coinToast.show(5, '上传成功，每个作品审核通过后，您将获得5⚡️')
       ready.forEach(f => { if (f.previewUrl) URL.revokeObjectURL(f.previewUrl) })
       files.splice(0, files.length, ...files.filter(f => f.status !== 'success'))
       emit('upload-success', res.data)
@@ -350,12 +533,51 @@ onUnmounted(() => {
 
 .status-bar { padding: 8px 24px; background: #fff9fa; border-bottom: 1px solid #ffecef; font-size: 13px; color: #666; }
 .vip-tag { background: #ff69b4; color: white; padding: 1px 8px; border-radius: 10px; font-size: 11px; margin-left: 6px; }
+.video-upload-info { margin-top: 4px; font-size: 12px; color: #fa8c16; }
+.video-upload-info b { color: #e83e8c; }
+.video-allowed { color: #52c41a; }
+.guidelines-btn {
+  margin-top: 6px; padding: 3px 14px;
+  background: #e6f7ff; color: #1890ff;
+  border: 1px solid #91d5ff; border-radius: 14px;
+  cursor: pointer; font-size: 12px;
+  transition: all 0.2s;
+}
+.guidelines-btn:hover { background: #bae7ff; }
+
+/* 上传须知弹窗 */
+.guidelines-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 5000;
+}
+.guidelines-modal {
+  background: white; border-radius: 16px; width: 90%; max-width: 700px;
+  max-height: 85vh; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+}
+.guidelines-header {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 18px 24px; background: linear-gradient(135deg, #1890ff, #36cfc9);
+  color: white;
+}
+.guidelines-header h2 { margin: 0; font-size: 18px; }
+.gclose-btn { background: none; border: none; font-size: 22px; color: white; cursor: pointer; }
+.guidelines-body {
+  padding: 20px 24px; max-height: 65vh; overflow-y: auto;
+}
+.guide-section { margin-bottom: 16px; }
+.guide-section h3 { font-size: 15px; color: #333; margin: 0 0 8px; }
+.guide-section ul { margin: 0; padding-left: 20px; }
+.guide-section li { font-size: 13px; color: #555; line-height: 1.8; }
+.guide-section li b { color: #e83e8c; }
+.guide-section.warning { background: #fff7e6; border: 1px solid #ffd591; border-radius: 8px; padding: 12px 16px; }
+.guide-section.warning h3 { color: #fa8c16; }
 
 .drop-zone { margin: 12px 20px; padding: 30px 20px; border: 3px dashed #ddd; border-radius: 12px; text-align: center; cursor: pointer; transition: all 0.3s; background: #fafafa; flex-shrink: 0; }
 .drop-zone:hover, .drop-zone.drag-over { border-color: #ff69b4; background: #fff5f8; }
 .drop-icon { font-size: 36px; }
-.drop-content p { color: #888; margin: 6px 0 0; font-size: 14px; }
-.drop-hint { font-size: 12px !important; color: #bbb !important; }
+.drop-content p { color: #888; margin: 6px 0 0; font-size: 16px; }
+.drop-hint { font-weight: bold; font-size: 14px !important; color: rgba(204, 19, 133, 0.8) !important; }
 
 .files-section { flex: 1; overflow-y: auto; padding: 0 20px 12px; display: flex; flex-wrap: wrap; gap: 12px; align-content: flex-start; }
 .file-card { display: flex; gap: 12px; background: #fff; border: 1px solid #eee; border-radius: 10px; padding: 10px; width: calc(50% - 6px); min-width: 350px; transition: all 0.3s; }
@@ -364,8 +586,8 @@ onUnmounted(() => {
 .file-card.card-failed { border-color: #ffcdd2; background: #fff5f5; }
 
 .card-preview { width: 140px; flex-shrink: 0; position: relative; }
-.card-thumb { width: 140px; height: 100px; object-fit: cover; border-radius: 8px; }
-.card-thumb-placeholder { width: 140px; height: 100px; display: flex; align-items: center; justify-content: center; background: #f0f0f0; border-radius: 8px; font-size: 32px; }
+.card-thumb { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.card-thumb-placeholder { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #f0f0f0; border-radius: 8px; font-size: 32px; }
 .card-progress { margin-top: 4px; }
 .progress-bar { height: 5px; background: #e0e0e0; border-radius: 3px; overflow: hidden; }
 .progress-fill { height: 100%; background: linear-gradient(90deg, #ff9800, #4caf50); transition: width 0.3s; }
@@ -375,6 +597,15 @@ onUnmounted(() => {
 .card-badge.success { background: #c8e6c9; color: #2e7d32; }
 .card-badge.failed { background: #ffcdd2; color: #c62828; }
 .card-badge.cancelled { background: #e0e0e0; color: #757575; }
+.cover-upload-btn, .cover-change-btn {
+  position: absolute; bottom: 4px; left: 4px; right: 4px;
+  padding: 4px 0; border: none; border-radius: 6px;
+  font-size: 11px; cursor: pointer; transition: all 0.2s;
+  background: rgba(0,0,0,0.65); color: white;
+}
+.cover-upload-btn:hover, .cover-change-btn:hover { background: rgba(0,0,0,0.85); }
+.cover-change-btn { background: rgba(76,175,80,0.7); }
+.cover-change-btn:hover { background: rgba(76,175,80,0.9); }
 
 .card-edit { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .edit-field { display: flex; flex-direction: column; gap: 1px; }
@@ -392,6 +623,7 @@ onUnmounted(() => {
 
 .bottom-bar { display: flex; justify-content: space-between; align-items: center; padding: 10px 24px; border-top: 1px solid #eee; background: #fafafa; flex-shrink: 0; }
 .bottom-options { display: flex; gap: 16px; }
+.warning-tag { padding: 2px 6px; border-radius: 4px; color: rgb(206, 16, 16); font-size: 15px; font-weight: bold; }
 .checkbox-label { display: flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; font-size: 13px; color: #555; }
 .checkbox-box { font-size: 15px; color: #888; }
 .checkbox-box.checked { color: #ff69b4; }

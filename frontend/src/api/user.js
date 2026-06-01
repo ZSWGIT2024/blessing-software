@@ -118,6 +118,68 @@ export const useResetPwdByCodeService = (data) => {
   });
 }
 
+// 注销账号
+export const deleteAccountService = () => {
+  return request.post('/user/deleteAccount');
+}
+
+// 获取系统配置信息
+export const getConfigInfoService = () => {
+  return request.get('/user/configInfo');
+}
+
+// 获取当前用户资料完善度
+export const getProfileCompletionService = () => {
+  return request.get('/user/profileCompletion');
+}
+
+// 请求完善资料奖励（在后端验证完成度并发放）
+export const claimProfileCompletionRewardService = () => {
+  return request.post('/user/claimProfileReward');
+}
+
+// 消耗电力（下载视频/图片等）
+export const spendPointsService = (amount, businessType, businessId, description, mediaInfo) => {
+  const params = new URLSearchParams()
+  params.append('amount', amount)
+  if (businessType) params.append('businessType', businessType)
+  if (businessId) params.append('businessId', businessId)
+  if (description) params.append('description', description)
+  if (mediaInfo) {
+    if (mediaInfo.mediaId) params.append('mediaId', mediaInfo.mediaId)
+    if (mediaInfo.mediaSource) params.append('mediaSource', mediaInfo.mediaSource)
+    if (mediaInfo.mediaType) params.append('mediaType', mediaInfo.mediaType)
+    if (mediaInfo.ownerId) params.append('ownerId', mediaInfo.ownerId)
+    if (mediaInfo.mediaTitle) params.append('mediaTitle', mediaInfo.mediaTitle)
+  }
+  return request.post('/user/points/spend', params)
+}
+
+// 记录下载事件（免费/VIP下载，不扣电力仅追踪）
+export const recordDownloadService = (downloadType, mediaId, mediaSource, mediaType, description) => {
+  const params = new URLSearchParams()
+  params.append('downloadType', downloadType)
+  params.append('mediaId', mediaId)
+  params.append('mediaSource', mediaSource)
+  params.append('mediaType', mediaType)
+  params.append('description', description)
+  return request.post('/user/points/record-download', params)
+}
+
+// 记录经验/电力动作（视频观看、分享等通用动作）
+export const recordExpAction = (actionType, description) => {
+  const params = new URLSearchParams()
+  params.append('actionType', actionType)
+  if (description) params.append('description', description)
+  return request.post('/exp/action', params)
+}
+
+// 获取今日各业务类型执行次数（进度）
+export const getTodayActionCounts = () => request.get('/user/points/today-counts')
+
+// 获取今日每日行为统计（经验+积分详情）
+export const getTodayDailyStats = () => request.get('/exp/today-daily-stats')
+
 //定义一个方法，用来发送异步请求，获取条件搜索的文章列表
 export function searchArticleList(params) {
   return request.get('/article/search', {

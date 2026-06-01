@@ -31,8 +31,6 @@ public class MediaUploadDTO {
 
     private Boolean isPublic = true;
     private String uploadIp;
-
-    public interface Upload {
-    }
+    private String thumbnailPath;
 
 }

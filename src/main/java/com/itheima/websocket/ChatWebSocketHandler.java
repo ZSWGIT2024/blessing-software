@@ -14,7 +14,8 @@ import com.itheima.service.GroupChatService;
 import com.itheima.service.SocialService;
 import com.itheima.service.WorldChatService;
 import com.itheima.service.impl.OfflineMessageService;
-import com.itheima.service.impl.RateLimitService;
+import com.itheima.service.RateLimitService;
+import com.itheima.service.impl.SensitiveFilterService;
 import com.itheima.service.impl.SocialCacheService;
 import com.itheima.utils.TimeUtils;
 import lombok.RequiredArgsConstructor;
@@ -53,6 +54,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     private final GroupChatService groupChatService;
     private final WorldChatService worldChatService;
     private final RateLimitService rateLimitService;
+    private final SensitiveFilterService sensitiveFilterService;
 
     /**
      * 连接建立后的回调
@@ -159,7 +161,22 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         String messageId = (String) payload.get("messageId");
         Long timestamp = TimeUtils.toTimestamp(payload.get("timestamp"));
 
-        // 0. 先将消息持久化到数据库（无论对方是否在线）
+        // 0. 敏感词过滤
+        String filteredContent = sensitiveFilterService.filter(content);
+        if (filteredContent == null) {
+            Map<String, Object> errorMsg = new HashMap<>();
+            errorMsg.put("type", "error");
+            errorMsg.put("message", "消息内容包含敏感词，请修改后重新发送");
+            WebSocketSession senderSession = onlineSessions.get(senderId);
+            if (senderSession != null && senderSession.isOpen()) {
+                senderSession.sendMessage(new TextMessage(objectMapper.writeValueAsString(errorMsg)));
+            }
+            return;
+        }
+        List<String> sensitiveWords = sensitiveFilterService.findAllSensitiveWords(content);
+        boolean isFiltered = !sensitiveWords.isEmpty();
+
+        // 1. 先将消息持久化到数据库（无论对方是否在线）
         try {
             ChatMessage dbMsg = new ChatMessage();
             dbMsg.setMessageId(messageId);
@@ -167,10 +184,12 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             dbMsg.setReceiverId(receiverId);
             dbMsg.setChatType(chatType != null ? chatType : "friend");
             dbMsg.setContentType(contentType != null ? contentType : "text");
-            dbMsg.setContent(content);
+            dbMsg.setContent(filteredContent);
             dbMsg.setOriginalContent(content);
             dbMsg.setStatus("sent");
             dbMsg.setDeliveredTime(LocalDateTime.now());
+            dbMsg.setIsFiltered(isFiltered);
+            dbMsg.setFilteredWords(isFiltered ? String.join(",", sensitiveWords) : null);
             socialMapper.insertChatMessage(dbMsg);
         } catch (Exception e) {
             log.error("持久化消息到数据库失败 messageId:{}", messageId, e);
@@ -181,16 +200,21 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         messageToSend.put("type", "message");
         messageToSend.put("senderId", senderId);
         messageToSend.put("receiverId", receiverId);
-        messageToSend.put("content", content);
+        messageToSend.put("content", filteredContent);
         messageToSend.put("contentType", contentType);
         messageToSend.put("chatType", chatType);
         messageToSend.put("messageId", messageId);
+        messageToSend.put("filtered", isFiltered);
+        if (isFiltered) {
+            messageToSend.put("filteredWords", sensitiveWords);
+        }
         messageToSend.put("timestamp", timestamp != null ? timestamp : System.currentTimeMillis());
 
         // 获取发送者信息
         Map<String, Object> senderInfo = getUserSimpleInfo(senderId);
         messageToSend.put("senderName", senderInfo.get("nickname"));
         messageToSend.put("senderAvatar", senderInfo.get("avatar"));
+        messageToSend.put("senderAvatarFrame", senderInfo.get("avatarFrame"));
 
         // 尝试发送给接收者（如果在线）
         WebSocketSession receiverSession = onlineSessions.get(receiverId);
@@ -327,6 +351,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
                 UserSimpleDTO user = userResult.getData();
                 info.put("nickname", user.getNickname());
                 info.put("avatar", user.getAvatar());
+                info.put("avatarFrame", user.getAvatarFrame());
             }
         } catch (Exception e) {
             log.error("获取用户信息失败 userId:{}", userId, e);
@@ -386,7 +411,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         @SuppressWarnings("unchecked")
         Map<String, Object> extraData = (Map<String, Object>) payload.get("extraData");
 
-        // Persist and validate via service
+        // Persist and validate via service（含敏感词过滤）
         var result = groupChatService.sendGroupMessage(senderId, groupId, content, contentType, messageId, extraData);
         if (result.getCode() != 0) {
             Map<String, Object> errorMsg = new HashMap<>();
@@ -399,13 +424,16 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             return;
         }
 
+        // 使用服务端过滤后的内容广播
+        String filteredContent = result.getData() != null ? (String) result.getData().get("content") : content;
+
         // Build fanout message
         Map<String, Object> messageToSend = new HashMap<>();
         messageToSend.put("type", "group_message");
         messageToSend.put("groupId", groupId);
         messageToSend.put("messageId", messageId);
         messageToSend.put("senderId", senderId);
-        messageToSend.put("content", content);
+        messageToSend.put("content", filteredContent);
         messageToSend.put("contentType", contentType);
         messageToSend.put("timestamp", System.currentTimeMillis());
         if (extraData != null) {
@@ -416,6 +444,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         Map<String, Object> senderInfo = getUserSimpleInfo(senderId);
         messageToSend.put("senderName", senderInfo.get("nickname"));
         messageToSend.put("senderAvatar", senderInfo.get("avatar"));
+        messageToSend.put("senderAvatarFrame", senderInfo.get("avatarFrame"));
 
         String messageJson = objectMapper.writeValueAsString(messageToSend);
 
@@ -442,27 +471,41 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
     /**
      * 处理世界聊天消息 — 广播给所有在线用户
+     * 当 _broadcastOnly=true 时，消息已通过 REST 接口持久化，此处仅做广播不重复入库
      */
     private void handleWorldMessage(Integer senderId, Map<String, Object> payload) throws Exception {
-        if (!rateLimitService.checkWorldChatRate(senderId)) {
-            Map<String, Object> errorMsg = new HashMap<>();
-            errorMsg.put("type", "error");
-            errorMsg.put("message", "世界聊天发送过于频繁，请稍后再试");
-            WebSocketSession senderSession = onlineSessions.get(senderId);
-            if (senderSession != null && senderSession.isOpen()) {
-                senderSession.sendMessage(new TextMessage(objectMapper.writeValueAsString(errorMsg)));
-            }
-            return;
-        }
-
         String content = (String) payload.get("content");
         String contentType = (String) payload.get("contentType");
         String messageId = (String) payload.get("messageId");
         @SuppressWarnings("unchecked")
         Map<String, Object> extraData = (Map<String, Object>) payload.get("extraData");
+        boolean broadcastOnly = Boolean.TRUE.equals(payload.get("_broadcastOnly"));
 
-        // Persist via service
-        worldChatService.sendWorldMessage(senderId, content, contentType, messageId, extraData);
+        if (!broadcastOnly) {
+            if (!rateLimitService.checkWorldChatRate(senderId)) {
+                Map<String, Object> errorMsg = new HashMap<>();
+                errorMsg.put("type", "error");
+                errorMsg.put("message", "世界聊天发送过于频繁，请稍后再试");
+                WebSocketSession senderSession = onlineSessions.get(senderId);
+                if (senderSession != null && senderSession.isOpen()) {
+                    senderSession.sendMessage(new TextMessage(objectMapper.writeValueAsString(errorMsg)));
+                }
+                return;
+            }
+
+            // Persist via service（含敏感词过滤）
+            Result<Map<String, Object>> sendResult = worldChatService.sendWorldMessage(senderId, content, contentType, messageId, extraData);
+            if (sendResult.getCode() != 0) {
+                Map<String, Object> errorMsg = new HashMap<>();
+                errorMsg.put("type", "error");
+                errorMsg.put("message", sendResult.getMsg());
+                WebSocketSession senderSession = onlineSessions.get(senderId);
+                if (senderSession != null && senderSession.isOpen()) {
+                    senderSession.sendMessage(new TextMessage(objectMapper.writeValueAsString(errorMsg)));
+                }
+                return;
+            }
+        }
 
         // Build broadcast message
         Map<String, Object> broadcastMsg = new HashMap<>();
@@ -477,6 +520,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         Map<String, Object> senderInfo = getUserSimpleInfo(senderId);
         broadcastMsg.put("senderName", senderInfo.get("nickname"));
         broadcastMsg.put("senderAvatar", senderInfo.get("avatar"));
+        broadcastMsg.put("senderAvatarFrame", senderInfo.get("avatarFrame"));
 
         String messageJson = objectMapper.writeValueAsString(broadcastMsg);
 
@@ -491,7 +535,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             }
         }
 
-        log.info("世界消息已广播: sender={}, 在线人数={}", senderId, onlineSessions.size());
+        log.info("世界消息已广播: sender={}, broadcastOnly={}, 在线人数={}", senderId, broadcastOnly, onlineSessions.size());
     }
 
     /**

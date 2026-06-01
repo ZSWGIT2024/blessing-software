@@ -46,7 +46,7 @@
         </div>
         <div class="header-actions-row">
           <button v-if="!roomStore.isCurrentMember" class="join-btn" @click="handleJoinGroup">加入群聊</button>
-          <button class="settings-btn" @click="showSettings = true" title="群设置">&#x2699;</button>
+          <button v-if="roomStore.isCurrentMember" class="settings-btn" @click="showSettings = true" title="群设置">&#x2699;</button>
         </div>
       </div>
 
@@ -67,13 +67,16 @@
           </div>
 
           <div v-if="msg.contentType === 'system'" class="system-event">
-            <span>{{ msg.content }}</span>
+            <span><EmojiText :text="msg.content" :size="14" /></span>
           </div>
 
           <div v-else class="message-row" :class="{ 'my-msg': msg.senderId === currentUserId }"
             @contextmenu.prevent="onMsgContextMenu(msg, $event)">
             <div class="msg-avatar" v-if="msg.senderId !== currentUserId">
-              <img :src="msg.senderAvatar || '/default-avatar.png'">
+              <div class="avatar-frame-wrapper">
+                <img :src="msg.senderAvatar || '/default-avatar.png'" class="avatar-image">
+                <img v-if="msg.senderAvatarFrame" :src="msg.senderAvatarFrame" class="avatar-frame-overlay">
+              </div>
             </div>
             <div class="msg-body">
               <div v-if="msg.senderId !== currentUserId" class="msg-sender-name">
@@ -86,12 +89,20 @@
                     <span class="quoted-sender">{{ msg.quotedMessage.senderId === currentUserId ? '我' :
                       (msg.quotedMessage.senderName || '未知') }}</span>
                   </div>
-                  <div class="quoted-content">{{ getQuoteContent(msg.quotedMessage) }}</div>
+                  <img v-if="msg.quotedMessage.contentType === 'image' || msg.quotedMessage.contentType === 'video'"
+                    :src="msg.quotedMessage.fileUrl || msg.quotedMessage.content" class="quote-thumb" alt="引用媒体">
+                  <div v-else class="quoted-content"><EmojiText :text="getQuoteContent(msg.quotedMessage)" :size="14" /></div>
                 </div>
 
                 <!-- Text message -->
-                <div v-if="msg.contentType === 'text' && msg.status !== 'withdrawn' && msg.status !== 'failed'" class="msg-content">{{ msg.content
-                  }}</div>
+                <div v-if="msg.contentType === 'text' && msg.status !== 'withdrawn' && msg.status !== 'failed'" class="msg-content"><EmojiText :text="msg.content" :size="18" /></div>
+
+                <!-- Share banner -->
+                <div v-if="msg.shareMsg" class="share-banner">
+                  <div class="share-banner-tag">📤 分享</div>
+                  <div class="share-banner-text">{{ msg.shareMsg }}</div>
+                  <a v-if="msg.shareUrl" :href="msg.shareUrl" target="_blank" class="share-banner-link" @click.stop>🔗 查看原作品</a>
+                </div>
 
                 <!-- Image message -->
                 <div v-if="msg.contentType === 'image' && msg.status !== 'withdrawn' && msg.status !== 'failed'" class="msg-image">
@@ -135,7 +146,10 @@
                 </div>
               </div>
                <div class="my-avatar" v-if="msg.senderId === currentUserId">
-              <img :src="msg.senderAvatar || currentUserAvatar">
+              <div class="avatar-frame-wrapper">
+                <img :src="msg.senderAvatar || currentUserAvatar" class="avatar-image">
+                <img v-if="msg.senderAvatarFrame" :src="msg.senderAvatarFrame" class="avatar-frame-overlay">
+              </div>
             </div>
             </div>
           </div>
@@ -153,22 +167,40 @@
       <!-- Input Area -->
       <div class="input-area">
         <div class="input-tools">
-          <button @click="toggleEmojiPicker" ref="emojiBtnRef" class="tool-btn" title="表情">&#x1F60A;</button>
+          <button @click.stop="toggleEmojiPicker" ref="emojiBtnRef" class="tool-btn" title="表情">&#x1F60A;</button>
           <button @click="triggerImageUpload" class="tool-btn" title="图片">🖼️</button>
           <button @click="triggerFileUpload" class="tool-btn" title="文件">&#x1F4C4;</button>
-          <button @click="showFavoritePicker = !showFavoritePicker" class="tool-btn" title="收藏">⭐</button>
+          <button @click.stop="showFavoritePicker = !showFavoritePicker" class="tool-btn" title="收藏">⭐</button>
+          <button @click.stop="showCommonPhrases = !showCommonPhrases" class="tool-btn" title="常用语">💬</button>
           <input type="file" ref="imageInput" accept="image/*" style="display: none" @change="handleImageUpload"
             multiple>
           <input type="file" ref="fileInput" style="display: none" @change="handleFileUpload" multiple>
         </div>
 
-        <div class="emoji-picker-wrapper" v-if="showEmojiPicker">
+        <div class="emoji-picker-wrapper" v-if="showEmojiPicker" @click.stop>
           <EmojiPicker :key="'emoji-picker-' + showEmojiPicker" :visible="showEmojiPicker" :targetElement="emojiBtnRef"
             @select="insertEmoji" @select-pack="sendEmojiPackMessage" @close="showEmojiPicker = false"
             @update:visible="showEmojiPicker = $event" />
         </div>
-        <div class="emoji-picker-wrapper" v-if="showFavoritePicker">
+        <div class="favorite-picker-wrapper" v-if="showFavoritePicker" @click.stop>
           <FavoritePicker :visible="showFavoritePicker" @select="sendFavoriteImage" @close="showFavoritePicker = false" />
+        </div>
+        <div class="common-phrases-wrapper" v-if="showCommonPhrases" @click.stop>
+          <div class="common-phrases-dropdown">
+            <div class="cp-header">常用语</div>
+            <div class="cp-lang-tabs">
+              <button v-for="lang in phraseLanguages" :key="lang"
+                :class="['cp-lang-tab', { active: selectedPhraseLang === lang }]"
+                @click.stop="selectedPhraseLang = lang">
+                {{ lang }}
+              </button>
+            </div>
+            <div class="cp-list">
+              <div v-for="(phrase, idx) in filteredPhrases" :key="idx" class="cp-item" @click="selectCommonPhrase(phrase)">
+                <span class="cp-text">{{ phrase.text }}</span>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- Upload progress -->
@@ -196,7 +228,8 @@
               <span class="quote-sender">{{ quotedMessage.senderId === currentUserId ? '我' : (quotedMessage.senderName
                 ||
                 '用户') }}</span>
-              <span class="quote-text">{{ getQuoteContent(quotedMessage) }}</span>
+              <img v-if="quotedMessage.contentType === 'image' || quotedMessage.contentType === 'video'" :src="quotedMessage.fileUrl || quotedMessage.content" class="quote-thumb" alt="引用媒体">
+              <span v-else class="quote-text">{{ getQuoteContent(quotedMessage) }}</span>
               <button @click="cancelQuote" class="cancel-quote">&times;</button>
             </div>
           </div>
@@ -240,6 +273,7 @@
       <div class="menu-item" @click="quoteMsg">引用</div>
       <div v-if="msgMenuTarget?.senderId === currentUserId && canWithdrawMsg && msgMenuTarget.status !== 'withdrawn'"
         class="menu-item danger" @click="withdrawMsg">撤回</div>
+      <div v-if="msgMenuTarget?.contentType === 'image' || msgMenuTarget?.contentType === 'video'" class="menu-item" @click="favoriteMsg">收藏</div>
         <div v-if="msgMenuTarget?.contentType !== 'text' && msgMenuTarget?.status !== 'withdrawn'" class="menu-item" @click="downloadFile(msgMenuTarget)">下载</div>
     </div>
 
@@ -267,7 +301,7 @@
           <div class="join-name">{{ currentGroup?.name }}</div>
           <div class="join-meta">{{ currentMembers.length }} 名成员 · {{ joinPermLabel(currentGroup?.joinPermission) }}</div>
         </div>
-        <div v-if="currentGroup?.joinPermission === 'invite'" class="form-group">
+        <div v-if="currentGroup?.joinPermission === 'invite' " class="form-group">
           <label>邀请码</label>
           <input v-model="inviteCodeInput" placeholder="请输入邀请码">
         </div>
@@ -294,10 +328,13 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import EmojiText from '@/components/EmojiText.vue'
 import { useRoomStore } from '@/stores/room'
 import { useUserInfoStore } from '@/stores/userInfo'
 import * as groupChatApi from '@/api/groupChatApi'
 import * as worldChatApi from '@/api/worldChatApi'
+import { toggleChatResource } from '@/api/favoriteApi'
+import { commonPhrases } from '@/utils/commonPhrases'
 import GroupMemberList from '@/components/GroupMemberList.vue'
 import GroupSettings from '@/components/GroupSettings.vue'
 import CreateGroupDialog from '@/components/CreateGroupDialog.vue'
@@ -346,6 +383,11 @@ const unreadBelow = ref(0)
 // Emoji & file upload
 const showEmojiPicker = ref(false)
 const showFavoritePicker = ref(false)
+// Common phrases
+const showCommonPhrases = ref(false)
+const selectedPhraseLang = ref('中文')
+const phraseLanguages = computed(() => [...new Set(commonPhrases.map(p => p.lang))])
+const filteredPhrases = computed(() => commonPhrases.filter(p => p.lang === selectedPhraseLang.value))
 const emojiBtnRef = ref(null)
 const imageInput = ref(null)
 const fileInput = ref(null)
@@ -493,9 +535,9 @@ const getQuoteContent = (msg) => {
   if (!msg) return ''
   switch (msg.contentType) {
     case 'text': return (msg.content || '').substring(0, 50) + ((msg.content?.length > 50) ? '...' : '')
-    case 'image': return '[图片]' + (msg.fileName || '[图片]')
-    case 'video': return '[视频]' + (msg.fileName || '[视频]')
-    case 'file': return '[文件] ' + (msg.fileName || '[文件]')
+    case 'image': return '[图片]'
+    case 'video': return '[视频]'
+    case 'file': return msg.fileName ? ('[文件] ' + msg.fileName) : '[文件]'
     default: return msg.content || ''
   }
 }
@@ -551,6 +593,7 @@ const sendMessage = async () => {
       senderName: quotedMessage.value.senderName,
       content: quotedMessage.value.content,
       contentType: quotedMessage.value.contentType,
+      fileUrl: quotedMessage.value.fileUrl,
       createTime: quotedMessage.value.createTime
     }
   }
@@ -562,6 +605,7 @@ const sendMessage = async () => {
     senderId: currentUserId.value,
     senderName: userInfoStore.currentUser?.username || '我',
     senderAvatar: currentUserAvatar.value,
+    senderAvatarFrame: userInfoStore.currentUser?.avatarFrame || null,
     content: text,
     contentType: 'text',
     status: 'sending',
@@ -596,6 +640,23 @@ const sendMessage = async () => {
 
 // ==================== Emoji ====================
 const toggleEmojiPicker = () => { showEmojiPicker.value = !showEmojiPicker.value }
+
+const closeEmojiPicker = () => { showEmojiPicker.value = false }
+const closeFavoritePicker = () => { showFavoritePicker.value = false }
+const closeCommonPhrases = () => { showCommonPhrases.value = false }
+
+watch(showEmojiPicker, (val) => {
+  if (val) setTimeout(() => document.addEventListener('click', closeEmojiPicker), 0)
+  else document.removeEventListener('click', closeEmojiPicker)
+})
+watch(showFavoritePicker, (val) => {
+  if (val) setTimeout(() => document.addEventListener('click', closeFavoritePicker), 0)
+  else document.removeEventListener('click', closeFavoritePicker)
+})
+watch(showCommonPhrases, (val) => {
+  if (val) setTimeout(() => document.addEventListener('click', closeCommonPhrases), 0)
+  else document.removeEventListener('click', closeCommonPhrases)
+})
 const insertEmoji = (emoji) => {
   inputText.value += emoji
   msgInput.value?.focus()
@@ -610,6 +671,7 @@ const sendEmojiPackMessage = async (packItem) => {
     senderId: currentUserId.value,
     senderName: userInfoStore.currentUser?.username || '我',
     senderAvatar: currentUserAvatar.value,
+    senderAvatarFrame: userInfoStore.currentUser?.avatarFrame || null,
     content: '[表情包]',
     contentType: 'image',
     status: 'sending',
@@ -654,7 +716,8 @@ const sendFavoriteImage = async (fav) => {
   const tempMsg = {
     messageId, groupId, senderId: currentUserId.value,
     senderName: userInfoStore.currentUser?.username || '我',
-    senderAvatar: currentUserAvatar.value, content,
+    senderAvatar: currentUserAvatar.value,
+    senderAvatarFrame: userInfoStore.currentUser?.avatarFrame || null, content,
     contentType: fav.type || 'image', status: 'sending',
     createTime: new Date().toISOString(),
     fileUrl: fav.url, thumbnailUrl: fav.thumbnail
@@ -675,6 +738,13 @@ const sendFavoriteImage = async (fav) => {
     const idx = msgs.findIndex(m => m.messageId === messageId)
     if (idx !== -1) msgs[idx].status = 'failed'
   }
+}
+
+// ==================== Common Phrases ====================
+const selectCommonPhrase = (phrase) => {
+  inputText.value = phrase.text
+  showCommonPhrases.value = false
+  sendMessage()
 }
 
 // ==================== File Upload ====================
@@ -747,13 +817,15 @@ const uploadSingleFile = async (file, fileType) => {
         senderId: currentUserId.value,
         senderName: userInfoStore.currentUser?.username || '我',
         senderAvatar: currentUserAvatar.value,
+        senderAvatarFrame: userInfoStore.currentUser?.avatarFrame || null,
         content: fileData.fileUrl || fileData.filePath,
         contentType: tempContentType,
         status: 'sending',
         createTime: new Date().toISOString(),
         fileUrl: fileData.fileUrl || fileData.filePath,
         fileName: fileData.fileName || file.name,
-        fileSize: fileData.fileSize || formatFileSize(file.size)
+        fileSize: fileData.fileSize || formatFileSize(file.size),
+        quotedMessage: quotedMessage.value ? { ...quotedMessage.value } : null
       }
       roomStore.groupMessages[groupId] = roomStore.groupMessages[groupId] || []
       roomStore.groupMessages[groupId].push(tempMsg)
@@ -787,6 +859,7 @@ const uploadSingleFile = async (file, fileType) => {
           senderName: quotedMessage.value.senderName,
           content: quotedMessage.value.content,
           contentType: quotedMessage.value.contentType,
+          fileUrl: quotedMessage.value.fileUrl,
           createTime: quotedMessage.value.createTime
         }
       }
@@ -868,6 +941,23 @@ const withdrawMsg = async () => {
   } catch (e) {
     ElMessage.error('撤回失败，请重试')
   }
+  msgMenuVisible.value = false
+}
+
+const favoriteMsg = async () => {
+  const msg = msgMenuTarget.value
+  if (!msg?.content) return
+  try {
+    const res = await toggleChatResource({
+      imageUrl: msg.content,
+      mediaSource: 'public_source',
+      tags: 'chat_resource',
+      remark: '聊天资源收藏文件'
+    })
+    if (res.code === 0) {
+      ElMessage.success(res.data?.favorited ? '已收藏' : '已取消收藏')
+    }
+  } catch (e) { ElMessage.error('操作失败') }
   msgMenuVisible.value = false
 }
 
@@ -1317,18 +1407,34 @@ onMounted(async () => {
   height: 36px;
   border-radius: 50%;
 }
+.avatar-image { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
+
+.avatar-frame-wrapper {
+  position: relative;
+  display: inline-block;
+}
+
+.avatar-frame-overlay {
+  position: absolute;
+  top: -9px;
+  left: -13px;
+  width: 55px;
+  height: 55px;
+  pointer-events: none;
+  border-radius: 50%;
+}
 
 .my-avatar {
   flex-shrink: 0;
 
 }
 
-.my-avatar img {
+.avatar-image {
   width: 36px;
   height: 36px;
   border-radius: 50%;
+  object-fit: cover;
 }
-
 
 .msg-body {
   max-width: 65%;
@@ -1444,6 +1550,13 @@ onMounted(async () => {
   font-weight: bold;
   color: rgba(243, 93, 93, 0.9);
 }
+
+/* Share banner */
+.share-banner { background: linear-gradient(135deg, #fff3cd, #ffe4b5); border: 1px solid #ffc107; border-radius: 10px; padding: 6px 10px; margin-bottom: 4px; }
+.share-banner-tag { font-size: 11px; font-weight: bold; color: #e67e22; margin-bottom: 2px; }
+.share-banner-text { font-size: 13px; color: #856404; margin-bottom: 3px; font-style: italic; }
+.share-banner-link { font-size: 12px; color: #667eea; text-decoration: none; }
+.share-banner-link:hover { color: #764ba2; text-decoration: underline; }
 
 /* Image & Video messages */
 .msg-image img,
@@ -1577,9 +1690,111 @@ onMounted(async () => {
 }
 
 .emoji-picker-wrapper {
+  position: fixed;
+  bottom: 110px;
+  left: 300px;
+  z-index: 1002;
+}
+
+.favorite-picker-wrapper {
   position: relative;
   bottom: 400px;
   z-index: 1002;
+}
+
+
+.common-phrases-wrapper {
+  position: relative;
+  z-index: 1002;
+}
+
+.common-phrases-dropdown {
+  position: absolute;
+  bottom: 50px;
+  left: 0;
+  background: white;
+  border: 1px solid #ffd6e7;
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  width: 320px;
+  z-index: 1001;
+}
+
+.cp-header {
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #f1177d;
+  border-bottom: 1px solid #ffcce0;
+}
+
+.cp-list {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.cp-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.cp-item:hover {
+  background: #fff0f5;
+}
+
+.cp-item + .cp-item {
+  border-top: 1px solid #fff0f5;
+}
+
+.cp-text {
+  font-size: 13px;
+  color: #333;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-lang {
+  font-size: 10px;
+  color: #999;
+  background: #fff0f5;
+  padding: 1px 6px;
+  border-radius: 8px;
+  margin-left: 8px;
+  flex-shrink: 0;
+}
+
+/* Language tabs */
+.cp-lang-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #ffcce0;
+  background: #fff9fa;
+}
+.cp-lang-tab {
+  padding: 3px 10px;
+  border: 1px solid #ffcce0;
+  border-radius: 12px;
+  background: #fff;
+  color: #ff69b4;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.cp-lang-tab:hover {
+  background: #fff0f5;
+}
+.cp-lang-tab.active {
+  background: #ff69b4;
+  color: #fff;
+  border-color: #ff69b4;
 }
 
 .input-box {
@@ -1668,6 +1883,13 @@ onMounted(async () => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 11px;
+}
+
+.quote-thumb {
+  max-width: 60px;
+  max-height: 40px;
+  border-radius: 4px;
+  object-fit: cover;
 }
 
 .cancel-quote {

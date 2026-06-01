@@ -1,5 +1,6 @@
 package com.itheima.controller;
 
+import com.itheima.annotation.RateLimit;
 import com.itheima.common.UserConstant;
 import com.itheima.pojo.Comment;
 import com.itheima.pojo.User;
@@ -30,6 +31,7 @@ public class CommentController {
      * 发表评论
      */
     @PostMapping
+    @RateLimit(key = "comment", limit = 30, windowSeconds = 60, message = "评论过于频繁，请稍后再试")
     public Map<String, Object> addComment(@RequestBody @Validated Comment comment) {
         try {
             // 获取当前登录用户ID
@@ -79,6 +81,7 @@ public class CommentController {
      * 回复评论
      */
     @PostMapping("/reply")
+    @RateLimit(key = "comment", limit = 30, windowSeconds = 60, message = "回复过于频繁，请稍后再试")
     public Map<String, Object> replyComment(@RequestBody @Validated Comment comment) {
         try {
             // 获取当前登录用户ID
@@ -160,6 +163,7 @@ public class CommentController {
     @GetMapping("/media/{mediaId}")
     public Map<String, Object> getMediaComments(
             @PathVariable @NotNull @Min(1) Integer mediaId,
+            @RequestParam(defaultValue = "user_media") String mediaSource,
             @RequestParam(defaultValue = "1") @Min(1) Integer page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) Integer size) {
         try {
@@ -167,7 +171,7 @@ public class CommentController {
             Integer currentUserId = RequestUtils.getCurrentUserId();
 
             // 获取评论列表
-            Map<String, Object> result = commentService.getMediaComments(mediaId, page, size, currentUserId);
+            Map<String, Object> result = commentService.getMediaComments(mediaId, mediaSource, page, size, currentUserId);
             return result;
 
         } catch (Exception e) {

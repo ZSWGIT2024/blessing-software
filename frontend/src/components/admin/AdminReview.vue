@@ -390,26 +390,28 @@ const loadMediaList = async () => {
 
     if (response1.code === 0 || response2.code === 0) {
       // 转换数据格式
-      mediaList.value = (response1.data?.items || []).concat(response2.data?.items || []).map(item => ({
-        id: item.id,
-        title: item.filename,
-        image: item.filePath || item.url,
-        thumbnailPath: item.thumbnailPath,
-        description: item.description,
-        category: item.category,
-        tags: item.tags,
-        status: item.status,
-        mediaType: item.mediaType,
-        fileSize: item.fileSize,
-        resolution: item.width + '×' + item.height,
-        height: item.height,
-        width: item.width,
-        duration: item.duration,
-        uploadTime: item.uploadTime,
-        userId: item.userId,
-        viewCount: item.viewCount || 0,
-        likeCount: item.likeCount || 0
+      // user_media (AI作品) + submit_media (用户提交)，分别标注source
+      const userMediaItems = (response1.data?.items || []).map(item => ({
+        ...item, source: 'user_media',
+        id: item.id, title: item.filename,
+        image: item.filePath || item.url, thumbnailPath: item.thumbnailPath,
+        description: item.description, category: item.category, tags: item.tags,
+        status: item.status, mediaType: item.mediaType, fileSize: item.fileSize,
+        resolution: item.width + '×' + item.height, height: item.height, width: item.width,
+        duration: item.duration, uploadTime: item.uploadTime, userId: item.userId,
+        viewCount: item.viewCount || 0, likeCount: item.likeCount || 0
       }))
+      const submitMediaItems = (response2.data?.items || []).map(item => ({
+        ...item, source: 'submit_media',
+        id: item.id, title: item.filename,
+        image: item.filePath || item.url, thumbnailPath: item.thumbnailPath,
+        description: item.description, category: item.category, tags: item.tags,
+        status: item.status, mediaType: item.mediaType, fileSize: item.fileSize,
+        resolution: item.width + '×' + item.height, height: item.height, width: item.width,
+        duration: item.duration, uploadTime: item.uploadTime, userId: item.userId,
+        viewCount: item.viewCount || 0, likeCount: item.likeCount || 0
+      }))
+      mediaList.value = userMediaItems.concat(submitMediaItems)
 
       // 更新分页信息
       totalItems.value = (response1.data?.total || 0) + (response2.data?.total || 0)
@@ -430,28 +432,41 @@ const loadMediaList = async () => {
   }
 }
 
-// 批量更新状态（统一处理类型转换）
-// batchUpdateStatus 方法 - 修复版
+// 批量更新状态（根据source字段路由到正确的API）
 const batchUpdateStatus = async (ids, status, tags) => {
   try {
     batchLoading.value = true
-    
-    console.log('批量更新状态请求:', { ids, status, tags })
-    
-    // 转换为数字数组
+
     const numericIds = Array.isArray(ids) ? ids.map(id => Number(id)) : [Number(ids)]
-    
-    // 使用API服务
-    const response1 = await batchUpdateMediaStatusService(numericIds, status, tags)
-    const response2 = await batchUpdateSubmitStatusService(numericIds, status, tags)
-    
-    console.log('批量更新响应:', response1, response2)
-    
-    // 检查响应
-    if (response1.code === 0 || response2.code === 0) {
+
+    // 根据source字段分组：user_media → AI作品API，submit_media → 用户提交API
+    const userMediaIds = numericIds.filter(id => {
+      const item = mediaList.value.find(m => m.id === id)
+      return item?.source === 'user_media'
+    })
+    const submitMediaIds = numericIds.filter(id => {
+      const item = mediaList.value.find(m => m.id === id)
+      return item?.source === 'submit_media'
+    })
+
+    console.log('按来源分组:', { userMediaIds, submitMediaIds })
+
+    let allOk = true
+    // 只调用有数据的接口
+    if (userMediaIds.length > 0) {
+      const r1 = await batchUpdateMediaStatusService(userMediaIds, status, tags)
+      if (r1.code !== 0) allOk = false
+    }
+    if (submitMediaIds.length > 0) {
+      const r2 = await batchUpdateSubmitStatusService(submitMediaIds, status, tags)
+      if (r2.code !== 0) allOk = false
+    }
+
+    if (allOk) {
       const actionText = status === 'active' ? '通过' : '拒绝'
       const reasonText = tags ? `，原因：${tags}` : ''
-      ElMessage.success(`成功${actionText} ${numericIds.length} 个作品${reasonText}`)
+      const rewardHint = status === 'active' ? '（系统已自动发放电力奖励并通知用户）' : '（系统已通知用户）'
+      ElMessage.success(`成功${actionText} ${numericIds.length} 个作品${reasonText}${rewardHint}`)
       
       // 重新加载数据
       await loadMediaList()
@@ -461,55 +476,12 @@ const batchUpdateStatus = async (ids, status, tags) => {
       
       return true
     } else {
-      // 业务错误
-      console.error('批量更新业务错误:', response)
-      const errorMsg = (response1.message || response2.message || '操作失败')
-      ElMessage.error(errorMsg)
+      ElMessage.error('操作失败')
       return false
     }
   } catch (err) {
-    console.error('批量更新捕获的完整错误对象:', err)
-    
-    // 根据错误类型处理
-    if (err.code !== undefined && err.code !== 0) {
-      // 业务错误（从拦截器的result.data.code来）
-      const errorMsg = err.message || '操作失败'
-      ElMessage.error(errorMsg)
-      
-      // 可以检查具体的错误代码
-      if (err.code === 401) {
-        // 未授权
-        console.log('未授权错误，可能需要重新登录')
-      }
-    } else if (err.isHttpError) {
-      // HTTP错误
-      console.error('HTTP错误状态码:', err.status)
-      
-      if (err.response) {
-        // 尝试从响应中获取错误信息
-        const data1 = err.response1?.data
-        const data2 = err.response2?.data
-        const errorMsg = (data1?.msg || 
-                        data1?.message || 
-                        data1?.error || 
-                        data2?.msg || 
-                        data2?.message || 
-                        data2?.error || 
-                        `请求失败 (${err.status})`)
-        ElMessage.error(errorMsg)
-      } else {
-        ElMessage.error(`HTTP错误: ${err.status}`)
-      }
-    } else if (err.code === 'ECONNABORTED') {
-      ElMessage.error('请求超时，请检查网络连接')
-    } else if (err.message === 'Network Error') {
-      ElMessage.error('网络连接失败，请检查网络')
-    } else {
-      // 其他错误
-      const errorMsg = err.message || '操作失败'
-      ElMessage.error(errorMsg)
-    }
-    
+    const errorMsg = err?.message || '操作失败'
+    ElMessage.error(errorMsg)
     return false
   } finally {
     batchLoading.value = false

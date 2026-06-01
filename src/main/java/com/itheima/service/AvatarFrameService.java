@@ -6,6 +6,8 @@ import com.itheima.pojo.AvatarFrame;
 import java.util.List;
 
 public interface AvatarFrameService {
+
+    AvatarFrame getDefaultFrame();
     AvatarFrame getCurrentFrame(Integer userId);
     List<AvatarFrame> getAvailableFrames(Integer userId);
     boolean changeUserFrame(Integer userId, Integer frameId);

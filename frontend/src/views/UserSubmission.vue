@@ -133,6 +133,8 @@
       :images="filteredImageList" 
       :current-index="currentIndex" 
       @close="closeLightbox"
+      @deleted="handleMediaDeleted"
+      @updated="handleMediaUpdated"
       @change-image="newIndex => currentIndex = newIndex" 
     />
 
@@ -141,7 +143,10 @@
       v-if="showVideoPlayer && currentVideo" 
       :show="showVideoPlayer" 
       :video="currentVideo"
-      @close="showVideoPlayer = false" 
+      @close="showVideoPlayer = false"
+      @deleted="handleMediaDeleted"
+      @updated="handleMediaUpdated"
+      @like-updated="handleLikeUpdated"
     />
 
     <!-- 上传组件 -->
@@ -338,6 +343,7 @@ const fetchMediaList = async () => {
       
       // 转换API数据为前端需要的格式
       mediaList.value = (response.data?.items || []).map(item => ({
+        _src: 'submit',
         id: item.id,
         title: item.filename,
         artist: item.username || '匿名用户',
@@ -349,7 +355,8 @@ const fetchMediaList = async () => {
         tags: item.tags,
         wall: item.wall,
         likes: item.likeCount || 0,
-        liked: item.isLiked,
+        liked: item.liked,
+        favorited: item.favorited,
         viewCount: item.viewCount || 0,
         mediaType: item.mediaType,
         fileSize: item.fileSize,
@@ -416,6 +423,7 @@ const handleUploadSuccess = (newMedia) => {
   
   newMedias.forEach(media => {
     mediaList.value = [{
+      _src: 'submit',
       id: media.id,
       title: media.filename,
       artist: userStore.currentUser.username || '匿名用户',
@@ -493,6 +501,32 @@ const openLightbox = (media) => {
 
 const closeLightbox = () => {
   showLightbox.value = false
+}
+
+/** Lightbox中删除作品后从列表中移除 */
+const handleMediaDeleted = (deletedId) => {
+  mediaList.value = mediaList.value.filter(item => item.id !== deletedId)
+  totalItems.value = Math.max(0, totalItems.value - 1)
+}
+
+/** Lightbox中编辑作品后更新列表中对应项 */
+const handleMediaUpdated = (updatedData) => {
+  const item = mediaList.value.find(i => i.id === updatedData.id)
+  if (item) {
+    if (updatedData.title) item.title = updatedData.title
+    if (updatedData.filename) item.filename = updatedData.filename
+    if (updatedData.description) item.description = updatedData.description
+    if (updatedData.isPublic !== undefined) item.isPublic = updatedData.isPublic
+  }
+}
+
+/** 点赞状态同步到mediaList */
+const handleLikeUpdated = (data) => {
+  const item = mediaList.value.find(i => i.id === data.id)
+  if (item) {
+    if (data.liked !== undefined) item.liked = data.liked
+    if (data.likeCount !== undefined) item.likeCount = data.likeCount
+  }
 }
 
 // 修改：改变排序方式时重置到第一页
@@ -1088,5 +1122,140 @@ const goBack = () => {
   background: linear-gradient(to bottom, transparent, #dfb6b6, transparent);
   opacity: 0.3;
   z-index: 0;
+}
+
+/* ========== 平板设备适配（601px - 1024px）========== */
+@media (min-width: 601px) and (max-width: 1024px) {
+  .gallery-container {
+    padding: 3px;
+  }
+
+  .gallery-header {
+    margin-top: 70px;
+    padding: 8px 8px 8px;
+  }
+
+  .gallery-title {
+    font-size: 2.2rem;
+    letter-spacing: 1px;
+  }
+
+  /* 顶部操作栏平板适配 */
+  .top-options {
+    width: 94%;
+    max-width: 100%;
+    padding: 10px 14px;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .search-container {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+
+  .search-input {
+    font-size: 14px;
+    padding: 10px 16px;
+  }
+
+  .search-button {
+    padding: 10px 18px;
+    font-size: 14px;
+  }
+
+  .right-actions {
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .type-select {
+    padding: 10px 35px 10px 16px;
+    font-size: 13px;
+  }
+
+  .sort-btn {
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+
+  /* 返回和上传按钮平板适配 */
+  .back-button {
+    position: fixed;
+    top: 18px;
+    left: 18px;
+    padding: 10px 16px;
+    font-size: 13px;
+    z-index: 1001;
+  }
+
+  .upload-button {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    padding: 10px 16px;
+    font-size: 13px;
+    z-index: 1001;
+  }
+
+  /* 画廊网格平板适配 */
+  .gallery-hall {
+    padding: 120px 10px 30px;
+  }
+
+  .gallery-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .page-info {
+    font-size: 13px;
+  }
+
+  /* 分页平板适配 */
+  .pagination {
+    gap: 8px;
+    padding: 15px;
+    flex-wrap: wrap;
+  }
+
+  .page-btn {
+    padding: 8px 16px;
+    font-size: 13px;
+  }
+
+  .page-number {
+    min-width: 34px;
+    height: 34px;
+    font-size: 13px;
+  }
+
+  .page-jump {
+    gap: 6px;
+    margin: 0 6px;
+  }
+
+  .jump-text {
+    font-size: 12px;
+  }
+
+  .jump-input {
+    width: 44px;
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+
+  .empty-state p {
+    font-size: 32px;
+  }
+
+  .loading,
+  .error-message {
+    padding: 15px;
+    font-size: 14px;
+  }
 }
 </style>

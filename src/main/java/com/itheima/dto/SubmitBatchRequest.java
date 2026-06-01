@@ -23,5 +23,6 @@ public class SubmitBatchRequest {
         private Integer height;
         private Double duration;        // 视频时长（秒）
         private String wall;            // left / right
+        private String thumbnailPath;   // 视频自定义封面URL（仅video使用）
     }
 }

@@ -22,5 +22,11 @@ public interface AuthService {
 
     void logout(Integer userId, String token);
 
+    void deleteAccount(Integer userId, String token);
+
+    Map<String, Object> claimProfileCompletionReward(Integer userId);
+
+    boolean isProfileRewardClaimed(Integer userId);
+
     Map<String, Object> refreshToken(String refreshToken);
 }

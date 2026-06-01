@@ -105,6 +105,10 @@ instance.interceptors.response.use(
             const tokenStore = useTokenStore()
             tokenStore.removeToken()
             router.push('/login')
+        } else if (status === 429) {
+            const retryAfter = error.response?.headers?.['retry-after'] || error.response?.headers?.['Retry-After'] || 5
+            const msg = error.response?.data?.msg || `请求过于频繁，请${retryAfter}秒后重试`
+            ElMessage.warning(msg)
         } else if (error.code === 'ECONNABORTED') {
             ElMessage.error('请求超时，请检查网络连接')
         } else if (error.message === 'Network Error') {

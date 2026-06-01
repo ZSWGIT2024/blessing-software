@@ -18,6 +18,8 @@ function normalizeMessage(msg) {
     if (m.extraData.thumbnailUrl) m.thumbnailUrl = m.extraData.thumbnailUrl
     if (m.extraData.imageUrl && !m.fileUrl) m.fileUrl = m.extraData.imageUrl
     if (m.extraData.quotedMessage) m.quotedMessage = m.extraData.quotedMessage
+    if (m.extraData.ShareMsg || m.extraData.shareMsg) m.shareMsg = m.extraData.ShareMsg || m.extraData.shareMsg
+    if (m.extraData.ShareUrl || m.extraData.shareUrl) m.shareUrl = m.extraData.ShareUrl || m.extraData.shareUrl
   }
   return m
 }
@@ -289,21 +291,42 @@ export const useRoomStore = defineStore('room', () => {
 
   const handleGroupEvent = (event) => {
     if (groupMessages.value[event.groupId]) {
+      const content = event.content || (event.eventType === 'member_joined'
+        ? `🎉 欢迎 ${event.username || event.data?.username || '新成员'} 加入群聊！`
+        : formatEventText(event))
       groupMessages.value[event.groupId].push({
         messageId: 'event_' + Date.now(),
         groupId: event.groupId,
         senderId: 0,
         senderName: '系统',
         contentType: 'system',
-        content: event.content || formatEventText(event),
+        content: content,
         createTime: event.createTime || Date.now()
       })
+
+      // 新成员加入后，延迟插入安全提示
+      if (event.eventType === 'member_joined') {
+        setTimeout(() => {
+          if (groupMessages.value[event.groupId]) {
+            groupMessages.value[event.groupId].push({
+              messageId: 'sys_warn_' + Date.now(),
+              groupId: event.groupId,
+              senderId: 0,
+              senderName: '系统',
+              contentType: 'system',
+              content: '⚠️ 温馨提示：请注意核实群内成员身份，勿轻信陌生人的消息，保护自身财产安全。',
+              createTime: new Date().toISOString()
+            })
+          }
+        }, 1500)
+      }
     }
 
-    if (['member_joined', 'member_left', 'member_kicked', 'role_changed'].includes(event.eventType)) {
+    if (['member_joined', 'member_left', 'member_kicked', 'role_changed', 'member_muted', 'member_unmuted'].includes(event.eventType)) {
       fetchGroupMembers(event.groupId)
     }
-    if (['group_edited', 'group_dissolved'].includes(event.eventType)) {
+    if (['group_edited', 'group_dissolved', 'mute_all', 'unmute_all'].includes(event.eventType)) {
+      fetchGroupInfo(event.groupId)
       fetchMyGroups()
     }
   }

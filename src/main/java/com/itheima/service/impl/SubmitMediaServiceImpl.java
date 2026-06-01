@@ -22,6 +22,7 @@ import com.itheima.service.DailyUploadService;
 import com.itheima.service.SubmitMediaService;
 import com.itheima.utils.AliOssUtil;
 import com.itheima.utils.MediaConverter;
+import com.itheima.utils.ThreadLocalUtil;
 import com.itheima.vo.MediaVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -64,6 +65,7 @@ public class SubmitMediaServiceImpl implements SubmitMediaService {
     private final DailyUploadService dailyUploadService;
 
     private final MediaCacheService mediaCacheService;
+    private final AsyncTaskService asyncTaskService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -208,35 +210,46 @@ public class SubmitMediaServiceImpl implements SubmitMediaService {
             queryDTO.setPageSize(100); // 限制每页最大100条
         }
 
+        // 当前登录用户ID（用于点赞/收藏判断）
+        Integer currentUserId = ThreadLocalUtil.getUserId();
+
         // 3. 查询总记录数
         Long total = submitMediaMapper.countByCondition(queryDTO);
 
         // 4. 查询数据列表
         List<UserMedia> mediaList = submitMediaMapper.selectByCondition(queryDTO);
 
-        // 5. 批量查询点赞和收藏状态（1次SQL替代N次）
+        // 5. 批量查询点赞和收藏状态（1次SQL替代N次，以当前登录用户为准）
         java.util.Set<Integer> likedIds = java.util.Collections.emptySet();
         java.util.Set<Integer> favoritedIds = java.util.Collections.emptySet();
-        if (queryDTO.getUserId() != null && !mediaList.isEmpty()) {
+        if (currentUserId != null && !mediaList.isEmpty()) {
             java.util.List<Integer> ids = mediaList.stream().map(UserMedia::getId).collect(Collectors.toList());
-            likedIds = submitLikeMapper.selectLikedMediaIds(queryDTO.getUserId(), ids);
-            favoritedIds = favoriteMapper.selectFavoritedMediaIds(queryDTO.getUserId(), "submit_media", ids);
+            likedIds = submitLikeMapper.selectLikedMediaIds(currentUserId, ids);
+            favoritedIds = favoriteMapper.selectFavoritedMediaIds(currentUserId, "submit_media", ids);
         }
         final java.util.Set<Integer> finalLikedIds = likedIds;
         final java.util.Set<Integer> finalFavoritedIds = favoritedIds;
 
-        // 6. 转换为VO列表
+        // 6. 批量预加载用户名映射（避免N+1查询）
+        java.util.List<Integer> userIdList = mediaList.stream()
+                .map(UserMedia::getUserId).distinct().collect(Collectors.toList());
+        java.util.Map<Integer, String> userMap = (userIdList.isEmpty() ? java.util.Collections.<com.itheima.pojo.User>emptyList() : userMapper.selectByIds(userIdList)).stream()
+                .collect(Collectors.toMap(
+                        com.itheima.pojo.User::getId,
+                        com.itheima.pojo.User::getUsername));
+
+        // 7. 转换为VO列表
         List<MediaVO> voList = mediaList.stream()
                 .map(media -> {
                     MediaVO vo = MediaConverter.toVO(media);
-                    vo.setUsername(userMapper.findUserById(media.getUserId()).getUsername());
+                    vo.setUsername(userMap.get(media.getUserId()));
                     vo.setLiked(finalLikedIds.contains(media.getId()));
                     vo.setFavorited(finalFavoritedIds.contains(media.getId()));
                     return vo;
                 })
                 .collect(Collectors.toList());
 
-        // 7. 创建PageBean
+        // 8. 创建PageBean
         PageBean<MediaVO> pageBean = new PageBean<>();
         pageBean.setTotal(total);
         pageBean.setPageNum(queryDTO.getPageNum());
@@ -270,10 +283,14 @@ public class SubmitMediaServiceImpl implements SubmitMediaService {
             throw new IllegalArgumentException("状态参数必须是 active，pending或hidden");
         }
 
-        // 3. 查缓存（仅首页）
+        // 当前登录用户ID（用于点赞/收藏判断）
+        Integer currentUserId = ThreadLocalUtil.getUserId();
+
+        // 3. 查缓存（仅首页；缓存键含当前用户ID）
         if (queryDTO.getPageNum() == 1) {
             String cacheKey = mediaCacheService.mediaListKey(
-                    queryDTO.getUserId(), queryDTO.getStatus(), queryDTO.getMediaType(), 1, queryDTO.getPageSize());
+                    queryDTO.getUserId(), queryDTO.getStatus(), queryDTO.getMediaType(), 1, queryDTO.getPageSize())
+                    + ":u" + (currentUserId != null ? currentUserId : "0");
             Object cached = mediaCacheService.getCachedMediaList(cacheKey);
             if ("NULL".equals(cached)) return new PageBean<>();
             if (cached instanceof PageBean) return (PageBean<MediaVO>) cached;
@@ -285,39 +302,48 @@ public class SubmitMediaServiceImpl implements SubmitMediaService {
         // 5. 查询数据列表
         List<UserMedia> mediaList = submitMediaMapper.selectByUserAndStatus(queryDTO);
 
-        // 6. 批量查询点赞和收藏状态（1次SQL替代N次）
+        // 6. 批量查询点赞和收藏状态（1次SQL替代N次，以当前登录用户为准）
         java.util.Set<Integer> likedIds2 = java.util.Collections.emptySet();
         java.util.Set<Integer> favoritedIds2 = java.util.Collections.emptySet();
-        if (queryDTO.getUserId() != null && !mediaList.isEmpty()) {
+        if (currentUserId != null && !mediaList.isEmpty()) {
             java.util.List<Integer> ids = mediaList.stream().map(UserMedia::getId).collect(Collectors.toList());
-            likedIds2 = submitLikeMapper.selectLikedMediaIds(queryDTO.getUserId(), ids);
-            favoritedIds2 = favoriteMapper.selectFavoritedMediaIds(queryDTO.getUserId(), "submit_media", ids);
+            likedIds2 = submitLikeMapper.selectLikedMediaIds(currentUserId, ids);
+            favoritedIds2 = favoriteMapper.selectFavoritedMediaIds(currentUserId, "submit_media", ids);
         }
         final java.util.Set<Integer> finalLikedIds2 = likedIds2;
         final java.util.Set<Integer> finalFavoritedIds2 = favoritedIds2;
 
-        // 7. 转换为VO列表
+        // 7. 批量预加载用户名映射（避免N+1查询）
+        java.util.List<Integer> userIdList = mediaList.stream()
+                .map(UserMedia::getUserId).distinct().collect(Collectors.toList());
+        java.util.Map<Integer, String> userMap = (userIdList.isEmpty() ? java.util.Collections.<com.itheima.pojo.User>emptyList() : userMapper.selectByIds(userIdList)).stream()
+                .collect(Collectors.toMap(
+                        com.itheima.pojo.User::getId,
+                        com.itheima.pojo.User::getUsername));
+
+        // 8. 转换为VO列表
         List<MediaVO> voList = mediaList.stream()
                 .map(media -> {
                     MediaVO vo = MediaConverter.toVO(media);
-                    vo.setUsername(userMapper.findUserById(media.getUserId()).getUsername());
+                    vo.setUsername(userMap.get(media.getUserId()));
                     vo.setLiked(finalLikedIds2.contains(media.getId()));
                     vo.setFavorited(finalFavoritedIds2.contains(media.getId()));
                     return vo;
                 })
                 .collect(Collectors.toList());
 
-        // 8. 创建PageBean
+        // 9. 创建PageBean
         PageBean<MediaVO> pageBean = new PageBean<>();
         pageBean.setTotal(total);
         pageBean.setPageNum(queryDTO.getPageNum());
         pageBean.setPageSize(queryDTO.getPageSize());
         pageBean.setItems(voList);
 
-        // 9. 写缓存（首页，防穿透）
+        // 10. 写缓存（首页，防穿透；缓存键含当前用户ID）
         if (queryDTO.getPageNum() == 1) {
             String cacheKey = mediaCacheService.mediaListKey(
-                    queryDTO.getUserId(), queryDTO.getStatus(), queryDTO.getMediaType(), 1, queryDTO.getPageSize());
+                    queryDTO.getUserId(), queryDTO.getStatus(), queryDTO.getMediaType(), 1, queryDTO.getPageSize())
+                    + ":u" + (currentUserId != null ? currentUserId : "0");
             if (voList.isEmpty()) {
                 mediaCacheService.cacheMediaListNull(cacheKey);
             } else {
@@ -346,10 +372,14 @@ public class SubmitMediaServiceImpl implements SubmitMediaService {
             throw new IllegalArgumentException("用户ID不能为空");
         }
 
-        // 3. 查缓存（仅首页）
+        // 当前登录用户ID（用于点赞/收藏判断）
+        Integer currentUserId = ThreadLocalUtil.getUserId();
+
+        // 3. 查缓存（仅首页；缓存键含当前用户ID）
         if (queryDTO.getPageNum() == 1) {
             String cacheKey = mediaCacheService.mediaListKey(
-                    queryDTO.getUserId(), "all", queryDTO.getMediaType(), 1, queryDTO.getPageSize());
+                    queryDTO.getUserId(), "all", queryDTO.getMediaType(), 1, queryDTO.getPageSize())
+                    + ":u" + (currentUserId != null ? currentUserId : "0");
             Object cached = mediaCacheService.getCachedMediaList(cacheKey);
             if ("NULL".equals(cached)) return new PageBean<>();
             if (cached instanceof PageBean) return (PageBean<MediaVO>) cached;
@@ -361,39 +391,48 @@ public class SubmitMediaServiceImpl implements SubmitMediaService {
         // 5. 查询数据列表
         List<UserMedia> mediaList = submitMediaMapper.selectAllStatusByUser(queryDTO);
 
-        // 6. 批量查询点赞和收藏状态（1次SQL替代N次）
+        // 6. 批量查询点赞和收藏状态（1次SQL替代N次，以当前登录用户为准）
         java.util.Set<Integer> likedIds = java.util.Collections.emptySet();
         java.util.Set<Integer> favoritedIds = java.util.Collections.emptySet();
-        if (queryDTO.getUserId() != null && !mediaList.isEmpty()) {
+        if (currentUserId != null && !mediaList.isEmpty()) {
             java.util.List<Integer> ids = mediaList.stream().map(UserMedia::getId).collect(Collectors.toList());
-            likedIds = submitLikeMapper.selectLikedMediaIds(queryDTO.getUserId(), ids);
-            favoritedIds = favoriteMapper.selectFavoritedMediaIds(queryDTO.getUserId(), "submit_media", ids);
+            likedIds = submitLikeMapper.selectLikedMediaIds(currentUserId, ids);
+            favoritedIds = favoriteMapper.selectFavoritedMediaIds(currentUserId, "submit_media", ids);
         }
         final java.util.Set<Integer> finalLikedIds = likedIds;
         final java.util.Set<Integer> finalFavoritedIds = favoritedIds;
 
-        // 7. 转换为VO列表
+        // 7. 批量预加载用户名映射（避免N+1查询）
+        java.util.List<Integer> userIdList = mediaList.stream()
+                .map(UserMedia::getUserId).distinct().collect(Collectors.toList());
+        java.util.Map<Integer, String> userMap = (userIdList.isEmpty() ? java.util.Collections.<com.itheima.pojo.User>emptyList() : userMapper.selectByIds(userIdList)).stream()
+                .collect(Collectors.toMap(
+                        com.itheima.pojo.User::getId,
+                        com.itheima.pojo.User::getUsername));
+
+        // 8. 转换为VO列表
         List<MediaVO> voList = mediaList.stream()
                 .map(media -> {
                     MediaVO vo = MediaConverter.toVO(media);
-                    vo.setUsername(userMapper.findUserById(media.getUserId()).getUsername());
+                    vo.setUsername(userMap.get(media.getUserId()));
                     vo.setLiked(finalLikedIds.contains(media.getId()));
                     vo.setFavorited(finalFavoritedIds.contains(media.getId()));
                     return vo;
                 })
                 .collect(Collectors.toList());
 
-        // 8. 创建PageBean
+        // 9. 创建PageBean
         PageBean<MediaVO> pageBean = new PageBean<>();
         pageBean.setTotal(total);
         pageBean.setPageNum(queryDTO.getPageNum());
         pageBean.setPageSize(queryDTO.getPageSize());
         pageBean.setItems(voList);
 
-        // 9. 写缓存（首页，防穿透）
+        // 10. 写缓存（首页，防穿透；缓存键含当前用户ID）
         if (queryDTO.getPageNum() == 1) {
             String cacheKey = mediaCacheService.mediaListKey(
-                    queryDTO.getUserId(), "all", queryDTO.getMediaType(), 1, queryDTO.getPageSize());
+                    queryDTO.getUserId(), "all", queryDTO.getMediaType(), 1, queryDTO.getPageSize())
+                    + ":u" + (currentUserId != null ? currentUserId : "0");
             if (voList.isEmpty()) {
                 mediaCacheService.cacheMediaListNull(cacheKey);
             } else {
@@ -483,16 +522,24 @@ public class SubmitMediaServiceImpl implements SubmitMediaService {
                 throw new RuntimeException("没有权限对此文件进行点赞");
             }
 
-            // 3. 检查是否已经点赞
+            // 3. 禁止给自己点赞
+            if (media.getUserId().equals(userId)) {
+                log.info("用户 {} 尝试给自己的作品 {} 点赞，已忽略", userId, mediaId);
+                return false;
+            }
+
+            // 4. 检查是否已经点赞
             MediaLike existingLike = submitLikeMapper.selectByMediaAndUser(mediaId, userId);
+
+            // 获取作品作者ID（用于更新作者的likedCount）
+            Integer authorId = media.getUserId();
 
             if (existingLike != null) {
                 // 已经点赞，执行取消点赞
                 submitLikeMapper.delete(existingLike.getId());
-                // 更新点赞数
                 submitMediaMapper.decrementLikeCount(mediaId);
-                //更新点赞状态
                 submitMediaMapper.updateLikeStatus(mediaId, 0);
+                if (authorId != null) userMapper.decrementLikedCount(authorId);
                 log.info("用户 {} 取消点赞媒体文件: {}", userId, mediaId);
             } else {
                 // 未点赞，执行点赞
@@ -500,14 +547,18 @@ public class SubmitMediaServiceImpl implements SubmitMediaService {
                 newLike.setMediaId(mediaId);
                 newLike.setUserId(userId);
                 newLike.setCreateTime(LocalDateTime.now());
-
                 submitLikeMapper.insert(newLike);
-                // 更新点赞数
                 submitMediaMapper.incrementLikeCount(mediaId);
-                //更新点赞状态
                 submitMediaMapper.updateLikeStatus(mediaId, 1);
+                if (authorId != null) userMapper.incrementLikedCount(authorId);
                 log.info("用户 {} 点赞媒体文件: {}", userId, mediaId);
             }
+
+            // 5. 异步处理点赞奖励（放在DB操作之后，减少锁竞争）
+            if (existingLike == null) {
+                asyncTaskService.processLikeReward(userId);
+            }
+
             return true;
         } catch (Exception e) {
             log.error("点赞操作失败", e);
@@ -544,12 +595,26 @@ public class SubmitMediaServiceImpl implements SubmitMediaService {
             throw new IllegalArgumentException("无效的状态值");
         }
 
-        // 更新数据库
         int affectedRows = submitMediaMapper.batchUpdateStatus(ids, status, tags);
 
-        // 只要有行被影响就认为是成功的
-        // 有些行可能已经是目标状态，所以affectedRows可能小于ids.size()
-        return affectedRows >= 0;  // 总是返回true，除非SQL执行失败
+        if (affectedRows >= 0 && ("active".equals(status) || "hidden".equals(status))) {
+            try {
+                java.util.Map<Integer, java.util.List<Integer>> userMediaMap = new java.util.HashMap<>();
+                for (Integer mid : ids) {
+                    UserMedia m = submitMediaMapper.selectById(mid);
+                    if (m != null) {
+                        userMediaMap.computeIfAbsent(m.getUserId(), k -> new java.util.ArrayList<>()).add(mid);
+                    }
+                }
+                for (java.util.Map.Entry<Integer, java.util.List<Integer>> entry : userMediaMap.entrySet()) {
+                    asyncTaskService.processReviewReward(entry.getKey(), entry.getValue(), status, tags, "submit_media");
+                }
+            } catch (Exception e) {
+                log.warn("处理审核奖励异常（不影响主流程）", e);
+            }
+        }
+
+        return affectedRows >= 0;
     }
 
 
@@ -699,7 +764,8 @@ public class SubmitMediaServiceImpl implements SubmitMediaService {
                     ? dto.getFilename() : file.getOriginalFilename());
             userMedia.setOriginalName(file.getOriginalFilename());
             userMedia.setFilePath(ossUrl);
-            userMedia.setThumbnailPath(getDefaultThumbnailUrl());
+            userMedia.setThumbnailPath(dto.getThumbnailPath() != null && !dto.getThumbnailPath().isEmpty()
+                    ? dto.getThumbnailPath() : getDefaultThumbnailUrl());
             userMedia.setFileSize(tempFile.length());
             userMedia.setMimeType(file.getContentType());
             userMedia.setDescription(dto.getDescription());
@@ -1193,7 +1259,14 @@ public class SubmitMediaServiceImpl implements SubmitMediaService {
             media.setFilename(fileName);
             media.setOriginalName(originalName);
             media.setFilePath(item.getFileUrl());
-            media.setThumbnailPath(item.getFileUrl());
+            // 视频默认封面，图片用自身URL即可
+            if (item.getThumbnailPath() != null && !item.getThumbnailPath().isEmpty()) {
+                media.setThumbnailPath(item.getThumbnailPath());
+            } else if ("video".equals(item.getMediaType())) {
+                media.setThumbnailPath(getDefaultThumbnailUrl());
+            } else {
+                media.setThumbnailPath(item.getFileUrl()); // 图片自身作为缩略图
+            }
             media.setFileSize(item.getFileSize());
             media.setMimeType(item.getMediaType());
             media.setDescription(item.getDescription());

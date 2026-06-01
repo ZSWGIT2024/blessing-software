@@ -82,6 +82,16 @@
           <SystemMessageManagement />
         </div>
 
+        <div v-if="activeMenu === 'comments'" class="content-section">
+          <h3><i class="iconfont icon-review"></i> 评论管理</h3>
+          <AdminComments />
+        </div>
+
+        <div v-if="activeMenu === 'coin-analytics'" class="content-section">
+          <h3><i class="iconfont icon-chart"></i> 积分分析</h3>
+          <CoinAnalytics />
+        </div>
+
         <div v-if="activeMenu === 'feedback'" class="content-section">
           <h3><i class="iconfont icon-feedback"></i> 用户反馈</h3>
           <FeedbackManagement />
@@ -104,6 +114,8 @@ import Dashboard from '@/components/admin/Dashboard.vue'
 import OperationLogs from '@/components/admin/OperationLogs.vue'
 import LoginRecords from '@/components/admin/LoginRecords.vue'
 import SystemMessageManagement from '@/components/SystemMessageManagement.vue'
+import CoinAnalytics from '@/components/admin/CoinAnalytics.vue'
+import AdminComments from '@/components/admin/AdminComments.vue'
 import FeedbackManagement from '@/components/admin/FeedbackManagement.vue'
 
 const user = useUserInfoStore()
@@ -232,6 +244,8 @@ const menuItems = [
   { path: 'logs/operation', title: '操作日志', icon: 'icon-log' },
   { path: 'logs/login', title: '登录记录', icon: 'icon-record' },
   { path: 'system-messages', title: '系统消息管理', icon: 'icon-message' },
+  { path: 'comments', title: '评论管理', icon: 'icon-review' },
+  { path: 'coin-analytics', title: '积分分析', icon: 'icon-chart' },
   { path: 'feedback', title: '用户反馈', icon: 'icon-feedback' }
 ]
 

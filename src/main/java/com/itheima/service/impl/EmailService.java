@@ -66,7 +66,7 @@ public class EmailService {
         }
 
         // 开发测试阶段，打印到控制台
-        log.info("【邮件】发送至 {}: subject={}, code={}", email, subject, code);
+//        log.info("【邮件】发送至 {}: subject={}, code={}", email, subject, code);
 
         // ========== JavaMailSender 接入代码（正式环境取消注释） ==========
          try {
@@ -78,7 +78,7 @@ public class EmailService {
              mailSender.send(message);
              return true;
          } catch (Exception e) {
-             log.error("邮件发送失败: email={}", email, e);
+             log.error("邮件发送失败", e);
              return false;
          }
     }

@@ -3,7 +3,7 @@
 
     <router-view></router-view>
 
-    <ConnectionStatus />
+    <CoinToast />
     <Header />
     <Sakura />
     <BrideText />
@@ -14,7 +14,7 @@
 </template>
 
 <script>
-import ConnectionStatus from '@/components/ConnectionStatus.vue'
+import CoinToast from '@/components/CoinToast.vue'
 import ChatWindow from './components/ChatWindow.vue';
 import userFile from './components/UserFile.vue'
 import Header from './components/Header.vue';
@@ -37,10 +37,7 @@ export default {
     Sakura,
     userFile,
     ChatWindow,
-
-
-
-
+    CoinToast,
   },
 
   //网页刷新的尝试代码

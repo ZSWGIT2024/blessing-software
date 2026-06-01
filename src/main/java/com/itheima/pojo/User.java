@@ -19,11 +19,10 @@ public class User {
     private String username;
 
     @JsonIgnore
-    @Pattern(regexp = "^[a-zA-Z0-9]{5,16}$")
+    @Pattern(regexp = "^[a-zA-Z0-9_.]{5,16}$")
     private String password;
 
-    
-    @NotNull
+
     @Pattern(regexp = "^1[3-9]\\d{9}$")
     private String phone;
 
@@ -55,7 +54,7 @@ public class User {
     private Integer userType = UserConstant.USER_TYPE_NORMAL;
 
 
-    @Pattern(regexp = "^(active|banned)$")
+    @Pattern(regexp = "^(active|banned|muted|deleted)$")
     private String status = UserConstant.STATUS_ACTIVE;
 
     // === 等级经验相关 ===
@@ -78,7 +77,7 @@ public class User {
 
     // === 统计相关 ===
     @Min(0)
-    private Integer coinBalance = 0;           // 积分/金币余额
+    private Integer coinBalance = 0;           // 电力余额
 
     @Min(0)
     private Integer uploadCount = 0;           // 上传作品数量
@@ -123,6 +122,8 @@ public class User {
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updateTime;
+
+    private String avatarFrame;//额外的字段：头像框
 
     // === 工具方法 ===
 

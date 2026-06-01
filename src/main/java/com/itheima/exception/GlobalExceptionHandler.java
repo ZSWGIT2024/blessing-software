@@ -1,7 +1,9 @@
 package com.itheima.exception;
 import com.itheima.pojo.Result;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
+import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -12,6 +14,17 @@ import java.util.stream.Collectors;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    // 0. 限流异常（最高优先级，返回HTTP 429）
+    @ExceptionHandler(RateLimitException.class)
+    public ResponseEntity<Result> handleRateLimitException(RateLimitException e, HttpServletRequest request) {
+        log.warn("限流触发 ip:{} uri:{} retryAfter:{}s",
+                request.getRemoteAddr(), request.getRequestURI(), e.getRetryAfterSeconds());
+        return ResponseEntity
+                .status(429)
+                .header("Retry-After", String.valueOf(e.getRetryAfterSeconds()))
+                .body(Result.error(e.getMessage()));
+    }
 
     // 1. 优先处理自定义业务异常
     @ExceptionHandler(BusinessException.class)

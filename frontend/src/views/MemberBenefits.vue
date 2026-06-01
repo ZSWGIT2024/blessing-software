@@ -1602,6 +1602,17 @@ const getRemainingDays = (expireTime) => {
   margin: 0 auto;
   margin-bottom: 10px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  overflow-y: auto;
+  height: 250px;
+}
+.order-history-list {
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: #f8f9fa;
+  border-radius: 10px;
+  overflow-y: auto;
+  height: 200px;
 }
 
 .section-header {

@@ -21,7 +21,9 @@
             <select v-model="searchParams.status">
               <option value="">全部</option>
               <option value="active">正常</option>
+              <option value="muted">禁言</option>
               <option value="banned">封禁</option>
+              <option value="deleted">已注销</option>
             </select>
           </div>
           
@@ -61,7 +63,7 @@
             <th>手机号</th>
             <th>VIP类型</th>
             <th>等级</th>
-            <th>积分</th>
+            <th>电力</th>
             <th>状态</th>
             <th>注册时间</th>
             <th>操作</th>
@@ -94,17 +96,17 @@
             <td>
               <div class="action-buttons">
                 <button @click="viewDetails(user.id)" class="btn-detail">详情</button>
-                <button 
-                  @click="toggleBan(user)" 
-                  :class="['btn-status', user.status === 'banned' ? 'btn-unban' : 'btn-ban']"
-                >
-                  {{ user.status === 'banned' ? '解封' : '封禁' }}
-                </button>
+                <template v-if="user.status !== 'deleted'">
+                  <button v-if="user.status === 'muted'" @click="releaseMute(user)" class="btn-status btn-unmute">解除禁言</button>
+                  <button v-else @click="openPenaltyDialog(user, 'mute')" class="btn-status btn-mute">禁言</button>
+                  <button v-if="user.status === 'banned'" @click="releaseBan(user)" class="btn-status btn-unban">解除封禁</button>
+                  <button v-else @click="openPenaltyDialog(user, 'ban')" class="btn-status btn-ban">封禁</button>
+                </template>
                 <div class="dropdown">
                   <button class="btn-more">更多</button>
                   <div class="dropdown-content">
                     <a @click="editVip(user)">修改VIP</a>
-                    <a @click="adjustCoins(user)">调整积分</a>
+                    <a @click="adjustCoins(user)">调整电力</a>
                     <a @click="editLevel(user)">修改等级</a>
                   </div>
                 </div>
@@ -234,22 +236,59 @@
               <option value="4">终身VIP</option>
             </select>
           </div>
-          
+
           <div class="form-group" v-if="vipForm.vipType > 0 && vipForm.vipType < 4">
             <label>有效期（天）：</label>
-            <input 
-              type="number" 
-              v-model="vipForm.days" 
-              min="1" 
+            <input
+              type="number"
+              v-model="vipForm.days"
+              min="1"
               max="3650"
               placeholder="留空使用默认时长"
             >
             <small>提示：月度VIP默认30天，季度VIP90天，年度VIP365天</small>
           </div>
-          
+
           <div class="modal-footer">
             <button @click="saveVip" :disabled="saving">确认设置</button>
             <button @click="closeVipModal" class="secondary">取消</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 禁言/封禁弹窗 -->
+    <div v-if="showPenaltyModal" class="modal-overlay">
+      <div class="modal-content penalty-modal">
+        <div class="modal-header">
+          <h3>{{ penaltyMode === 'mute' ? '禁言用户' : '封禁用户' }} - {{ penaltyUser?.username }}</h3>
+          <button @click="closePenaltyModal" class="close-btn">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="form-group">
+            <label>{{ penaltyMode === 'mute' ? '禁言' : '封禁' }}原因：</label>
+            <textarea
+              v-model="penaltyForm.reason"
+              rows="3"
+              :placeholder="penaltyMode === 'mute' ? '请输入禁言原因（如：发布违规内容）' : '请输入封禁原因（如：严重违规）'"
+            ></textarea>
+          </div>
+          <div class="form-group">
+            <label>时长（小时）：</label>
+            <input
+              type="number"
+              v-model="penaltyForm.durationHours"
+              min="1"
+              max="8760"
+              placeholder="小时数"
+            >
+            <small>{{ penaltyMode === 'ban' ? '输入 0 表示永久封禁。' : '' }}常用：1小时、24小时、72小时（3天）、168小时（7天）、720小时（30天）</small>
+          </div>
+          <div class="modal-footer">
+            <button @click="confirmPenalty" :disabled="saving" class="btn-danger">
+              {{ saving ? '处理中...' : (penaltyMode === 'mute' ? '确认禁言' : '确认封禁') }}
+            </button>
+            <button @click="closePenaltyModal" class="secondary">取消</button>
           </div>
         </div>
       </div>
@@ -258,16 +297,23 @@
 </template>
 
 <script setup>
-import { ref, onMounted, reactive } from 'vue'
-import { 
-  getUserListService, 
-  getUserDetailService, 
+import { ref, onMounted, reactive, computed } from 'vue'
+import {
+  getUserListService,
+  getUserDetailService,
   updateUserStatusService,
   updateUserVipService,
   updateUserCoinsService,
   updateUserLevelService
 } from '@/api/adminUser'
+import {
+  adminSetMute,
+  adminSetBan,
+  adminReleaseMute,
+  adminReleaseBan
+} from '@/api/userSetting'
 import { toChineseLocation } from '@/utils/locationMap'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 const cl = (loc) => toChineseLocation(loc)
 
@@ -280,6 +326,15 @@ const showVipModal = ref(false) // VIP设置模态框显示状态
 const currentUser = ref(null) // 当前查看的用户详情
 const vipUser = ref(null) // 正在设置VIP的用户
 const saving = ref(false) // 保存状态
+
+// 禁言/封禁弹窗状态
+const showPenaltyModal = ref(false)
+const penaltyMode = ref('mute') // 'mute' | 'ban'
+const penaltyUser = ref(null)
+const penaltyForm = reactive({
+  reason: '',
+  durationHours: 24
+})
 
 // 分页和筛选参数
 const searchParams = reactive({
@@ -392,29 +447,117 @@ const viewDetails = async (userId) => {
   }
 }
 
+// ==================== 禁言/封禁相关 ====================
+
 /**
- * 封禁/解封用户
+ * 打开禁言/封禁弹窗
  * @param {Object} user - 用户对象
+ * @param {string} mode - 'mute' | 'ban'
  */
-const toggleBan = async (user) => {
-  if (!confirm(`确定要${user.status === 'banned' ? '解封' : '封禁'}用户 ${user.username} 吗？`)) {
+const openPenaltyDialog = (user, mode) => {
+  penaltyUser.value = user
+  penaltyMode.value = mode
+  penaltyForm.reason = ''
+  penaltyForm.durationHours = mode === 'mute' ? 24 : 0
+  showPenaltyModal.value = true
+}
+
+/** 关闭禁言/封禁弹窗 */
+const closePenaltyModal = () => {
+  showPenaltyModal.value = false
+  penaltyUser.value = null
+}
+
+/** 确认禁言或封禁 */
+const confirmPenalty = async () => {
+  if (!penaltyForm.reason.trim()) {
+    ElMessage.warning('请填写原因')
     return
   }
-  
+  const dur = parseInt(penaltyForm.durationHours)
+  if (isNaN(dur) || dur < 0) {
+    ElMessage.warning('请输入有效的时长（小时），封禁时0表示永久')
+    return
+  }
+
   try {
-    const newStatus = user.status === 'banned' ? 'active' : 'banned'
-    const response = await updateUserStatusService(user.id, newStatus)
-    
-    if (response.code === 0) {
-      // 更新本地数据
-      user.status = newStatus
-      alert('操作成功')
+    saving.value = true
+    const userId = penaltyUser.value.id
+    const data = { reason: penaltyForm.reason.trim(), durationHours: dur }
+
+    let response
+    if (penaltyMode.value === 'mute') {
+      response = await adminSetMute(userId, data)
     } else {
-      alert(`操作失败: ${response.message}`)
+      response = await adminSetBan(userId, data)
+    }
+
+    if (response.code === 0) {
+      penaltyUser.value.status = penaltyMode.value === 'mute' ? 'muted' : 'banned'
+      ElMessage.success(response.msg || response.data || (penaltyMode.value === 'mute' ? '禁言成功' : '封禁成功'))
+      closePenaltyModal()
+    } else {
+      ElMessage.error(response.msg || '操作失败')
     }
   } catch (error) {
-    console.error('更新用户状态失败:', error)
-    alert('操作失败，请重试')
+    console.error('操作失败:', error)
+    ElMessage.error(error?.message || '操作失败，请重试')
+  } finally {
+    saving.value = false
+  }
+}
+
+/** 解除禁言 */
+const releaseMute = async (user) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要解除用户「${user.username}」的禁言吗？`,
+      '解除禁言',
+      { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+
+  try {
+    const response = await adminReleaseMute(user.id)
+    if (response.code === 0) {
+      user.status = user.status === 'banned' ? 'banned' : 'active'
+      ElMessage.success('禁言已解除')
+      loadUsers()
+    } else {
+      ElMessage.error(response.msg || '操作失败')
+    }
+  } catch (error) {
+    console.error('解除禁言失败:', error)
+    ElMessage.error(error?.message || '操作失败')
+  }
+}
+
+/** 解除封禁 */
+const releaseBan = async (user) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要解除用户「${user.username}」的封禁吗？`,
+      '解除封禁',
+      { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+
+  try {
+    const response = await adminReleaseBan(user.id)
+    if (response.code === 0) {
+      user.status = user.status === 'muted' ? 'muted' : 'active'
+      ElMessage.success('封禁已解除')
+      loadUsers()
+    } else {
+      ElMessage.error(response.msg || '操作失败')
+    }
+  } catch (error) {
+    console.error('解除封禁失败:', error)
+    ElMessage.error(error?.message || '操作失败')
   }
 }
 
@@ -451,52 +594,52 @@ const saveVip = async () => {
     )
     
     if (response.code === 0) {
-      // 更新本地数据
       const user = userList.value.find(u => u.id === vipUser.value.id)
-      if (user) {
-        user.vipType = vipForm.vipType
-      }
+      if (user) { user.vipType = vipForm.vipType }
       closeVipModal()
-      alert(response.message || 'VIP设置成功')
+      ElMessage.success(response.msg || response.message || 'VIP设置成功')
     } else {
-      alert(`设置失败: ${response.message}`)
+      ElMessage.error(response.msg || response.message || '设置失败')
     }
   } catch (error) {
     console.error('设置VIP失败:', error)
-    alert('设置失败，请重试')
+    ElMessage.error('设置失败，请重试')
   } finally {
     saving.value = false
   }
 }
 
 /**
- * 调整用户积分
+ * 调整用户电力
  * @param {Object} user - 用户对象
  */
 const adjustCoins = async (user) => {
-  const amount = prompt(`请输入要调整的积分数量（当前: ${user.coinBalance}）`, '0')
-  if (amount === null) return
-  
-  const numAmount = parseInt(amount)
-  if (isNaN(numAmount)) {
-    alert('请输入有效的数字')
-    return
-  }
-  
-  const reason = prompt('请输入调整原因：', '管理员调整')
-  if (reason === null) return
-  
   try {
+    const { value: amountStr } = await ElMessageBox.prompt(
+      `当前电力: ${user.coinBalance}`, '调整电力',
+      { confirmButtonText: '下一步', cancelButtonText: '取消', inputValue: '0' }
+    )
+    if (!amountStr) return
+    const numAmount = parseInt(amountStr)
+    if (isNaN(numAmount)) { ElMessage.warning('请输入有效的数字'); return }
+
+    const { value: reason } = await ElMessageBox.prompt(
+      '请输入调整原因', '调整电力',
+      { confirmButtonText: '确认', cancelButtonText: '取消', inputValue: '管理员调整' }
+    )
+    if (reason === undefined) return
+
     const response = await updateUserCoinsService(user.id, numAmount, reason)
     if (response.code === 0) {
       user.coinBalance += numAmount
-      alert(response.message || '积分调整成功')
+      ElMessage.success(response.msg || response.message || '电力调整成功')
     } else {
-      alert(`调整失败: ${response.message}`)
+      ElMessage.error(response.msg || response.message || '调整失败')
     }
   } catch (error) {
-    console.error('调整积分失败:', error)
-    alert('操作失败，请重试')
+    if (error === 'cancel' || error === 'close') return
+    console.error('调整电力失败:', error)
+    ElMessage.error('操作失败，请重试')
   }
 }
 
@@ -505,36 +648,35 @@ const adjustCoins = async (user) => {
  * @param {Object} user - 用户对象
  */
 const editLevel = async (user) => {
-  const level = prompt(`请输入新的等级（当前: Lv.${user.level}）`, user.level)
-  if (level === null) return
-  
-  const numLevel = parseInt(level)
-  if (isNaN(numLevel) || numLevel < 1) {
-    alert('请输入有效的等级')
-    return
-  }
-  
-  const exp = prompt(`请输入经验值（当前: ${user.exp}）`, user.exp)
-  if (exp === null) return
-  
-  const numExp = parseInt(exp)
-  if (isNaN(numExp) || numExp < 0) {
-    alert('请输入有效的经验值')
-    return
-  }
-  
   try {
+    const { value: levelStr } = await ElMessageBox.prompt(
+      `当前等级: Lv.${user.level}`, '修改等级',
+      { confirmButtonText: '下一步', cancelButtonText: '取消', inputValue: String(user.level) }
+    )
+    if (!levelStr) return
+    const numLevel = parseInt(levelStr)
+    if (isNaN(numLevel) || numLevel < 1) { ElMessage.warning('请输入有效的等级'); return }
+
+    const { value: expStr } = await ElMessageBox.prompt(
+      `当前经验: ${user.exp}`, '修改经验',
+      { confirmButtonText: '确认', cancelButtonText: '取消', inputValue: String(user.exp) }
+    )
+    if (!expStr) return
+    const numExp = parseInt(expStr)
+    if (isNaN(numExp) || numExp < 0) { ElMessage.warning('请输入有效的经验值'); return }
+
     const response = await updateUserLevelService(user.id, numLevel, numExp)
     if (response.code === 0) {
       user.level = numLevel
       user.exp = numExp
-      alert(response.message || '等级修改成功')
+      ElMessage.success(response.msg || response.message || '等级修改成功')
     } else {
-      alert(`修改失败: ${response.message}`)
+      ElMessage.error(response.msg || response.message || '修改失败')
     }
   } catch (error) {
+    if (error === 'cancel' || error === 'close') return
     console.error('修改等级失败:', error)
-    alert('操作失败，请重试')
+    ElMessage.error('操作失败，请重试')
   }
 }
 
@@ -580,7 +722,9 @@ const getVipTypeName = (vipType) => {
 const getStatusName = (status) => {
   const names = {
     active: '正常',
-    banned: '封禁'
+    muted: '禁言',
+    banned: '封禁',
+    deleted: '已注销'
   }
   return names[status] || '未知'
 }
@@ -790,7 +934,9 @@ const formatDate = (date) => {
 }
 
 .status-active { background: #f6ffed; color: #52c41a; }
+.status-muted { background: #fff7e6; color: #fa8c16; }
 .status-banned { background: #fff1f0; color: #f5222d; }
+.status-deleted { background: #f5f5f5; color: #999; }
 .status-inactive { background: #f5f5f5; color: #666; }
 
 /* 操作按钮 */
@@ -830,6 +976,22 @@ const formatDate = (date) => {
 .btn-unban {
   color: #52c41a;
   border-color: #52c41a;
+}
+
+.btn-mute {
+  color: #fa8c16;
+  border-color: #fa8c16;
+}
+
+.btn-unmute {
+  color: #52c41a;
+  border-color: #52c41a;
+}
+
+.btn-danger {
+  background: #f5222d !important;
+  color: white !important;
+  border-color: #f5222d !important;
 }
 
 .dropdown {
@@ -1035,12 +1197,18 @@ const formatDate = (date) => {
 }
 
 .form-group select,
-.form-group input {
+.form-group input,
+.form-group textarea {
   width: 100%;
   padding: 8px;
   border: 1px solid #ddd;
   border-radius: 4px;
   font-size: 14px;
+}
+
+.form-group textarea {
+  resize: vertical;
+  font-family: inherit;
 }
 
 .form-group small {

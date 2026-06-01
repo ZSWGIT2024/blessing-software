@@ -13,15 +13,7 @@ public interface NotificationMapper {
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(Notification notification);
 
-    // 批量插入通知
-    @Insert("<script>" +
-            "INSERT INTO notification (user_id, type, title, content, data, related_id, related_type, related_user_id) " +
-            "VALUES " +
-            "<foreach collection='notifications' item='notification' separator=','>" +
-            "(#{notification.userId}, #{notification.type}, #{notification.title}, #{notification.content}, " +
-            "#{notification.data}, #{notification.relatedId}, #{notification.relatedType}, #{notification.relatedUserId})" +
-            "</foreach>" +
-            "</script>")
+    // 批量插入通知 —— XML: NotificationMapper.xml
     int batchInsert(@Param("notifications") List<Notification> notifications);
 
     @Select("SELECT * FROM notification WHERE id = #{id}")
@@ -39,13 +31,7 @@ public interface NotificationMapper {
     @Update("UPDATE notification SET is_deleted = 1 WHERE user_id = #{userId} AND type = #{type}")
     int deleteByType(@Param("userId") Integer userId, @Param("type") String type);
 
-    @Select("<script>" +
-            "SELECT * FROM notification WHERE user_id = #{userId} AND is_deleted = 0 " +
-            "<if test='type != null'>AND type = #{type}</if>" +
-            "<if test='unreadOnly'>AND is_read = 0</if>" +
-            "ORDER BY create_time DESC " +
-            "LIMIT #{offset}, #{pageSize}" +
-            "</script>")
+    // 根据用户ID查询通知列表 —— XML: NotificationMapper.xml
     List<Notification> selectByUser(@Param("userId") Integer userId,
                                     @Param("type") String type,
                                     @Param("unreadOnly") Boolean unreadOnly,

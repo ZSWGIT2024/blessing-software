@@ -3,6 +3,8 @@ package com.itheima.controller;
 import com.itheima.annotation.Log;
 import com.itheima.annotation.LogType;
 import com.itheima.annotation.Monitor;
+import com.itheima.annotation.RateLimit;
+import com.itheima.common.UserConstant;
 import com.itheima.dto.*;
 import com.itheima.pojo.Result;
 import com.itheima.pojo.User;
@@ -38,10 +40,12 @@ public class UserController {
      * 用户注册（支持手机号或邮箱 + 密码 + 验证码）
      */
     @Log(module = "用户认证", operation = "用户注册", type = LogType.INSERT)
+    @RateLimit(key = "register", limit = 3, windowSeconds = 300, identityType = RateLimit.IdentityType.IP,
+               message = "注册过于频繁，请5分钟后再试")
     @PostMapping(value = "/register", produces = "application/json")
     public Result<Map<String, Object>> register(
             @RequestParam("account") String account,
-            @Pattern(regexp = "^[a-zA-Z0-9]{5,16}$")
+            @Pattern(regexp = "^[a-zA-Z0-9_.]{5,16}$")
             @RequestParam("password") String password,
             @RequestParam(required = false, value = "code") String code,
             @RequestParam(required = false, value = "registerSource", defaultValue = "web") String registerSource) {
@@ -66,7 +70,7 @@ public class UserController {
         } catch (AuthServiceImpl.BusinessException e) {
             return Result.error(e.getMessage());
         } catch (Exception e) {
-            log.error("用户注册失败: account={}", account, e);
+            log.error("用户注册失败: account={}", maskAccount(account), e);
             return Result.error("注册失败，请稍后重试");
         }
     }
@@ -77,6 +81,8 @@ public class UserController {
     @PostMapping(value = "/login", produces = "application/json")
     @Log(module = "用户认证", operation = "用户登录", type = LogType.LOGIN)
     @Monitor(threshold = 2000)
+    @RateLimit(key = "login", limit = 10, windowSeconds = 60, identityType = RateLimit.IdentityType.IP,
+               message = "登录过于频繁，请稍后再试")
     public Result<Map<String, Object>> login(
             @RequestParam("account") String account,
             @Pattern(regexp = "^[a-zA-Z0-9_.]{5,16}$")
@@ -100,7 +106,7 @@ public class UserController {
         } catch (AuthServiceImpl.BusinessException e) {
             return Result.error(e.getMessage());
         } catch (Exception e) {
-            log.error("用户登录失败: account={}", account, e);
+            log.error("用户登录失败: account={}", maskAccount(account), e);
             return Result.error("登录失败，请稍后重试");
         }
     }
@@ -110,6 +116,8 @@ public class UserController {
      */
     @PostMapping(value = "/loginByCode", produces = "application/json")
     @Log(module = "用户认证", operation = "验证码登录", type = LogType.LOGIN)
+    @RateLimit(key = "login", limit = 10, windowSeconds = 60, identityType = RateLimit.IdentityType.IP,
+               message = "登录过于频繁，请稍后再试")
     public Result<Map<String, Object>> loginByCode(
             @RequestParam("account") String account,
             @RequestParam("code") String code,
@@ -132,7 +140,7 @@ public class UserController {
         } catch (AuthServiceImpl.BusinessException e) {
             return Result.error(e.getMessage());
         } catch (Exception e) {
-            log.error("验证码登录失败: account={}", account, e);
+            log.error("验证码登录失败: account={}", maskAccount(account), e);
             return Result.error("登录失败，请稍后重试");
         }
     }
@@ -152,6 +160,7 @@ public class UserController {
     }
 
     @GetMapping("/captcha")
+    @RateLimit(key = "captcha", limit = 10, windowSeconds = 60, identityType = RateLimit.IdentityType.IP)
     public Result<Map<String, String>> getCaptcha() {
         Map<String, String> data = captchaService.generateCaptcha();
         return Result.success(data);
@@ -161,6 +170,8 @@ public class UserController {
      * 发送验证码（支持手机号和邮箱）
      */
     @PostMapping("/sendSMSCode")
+    @RateLimit(key = "sms", limit = 1, windowSeconds = 60, identityType = RateLimit.IdentityType.IP,
+               message = "验证码发送过于频繁，请稍后再试")
     public Result<Void> sendSMSCode(
             @RequestParam(value = "target") String target,
             @RequestParam(value = "type", required = false, defaultValue = "login") String type) {
@@ -175,7 +186,7 @@ public class UserController {
         } catch (AuthServiceImpl.BusinessException e) {
             return Result.error(e.getMessage());
         } catch (Exception e) {
-            log.error("发送验证码失败: target={}, type={}", target, type, e);
+            log.error("发送验证码失败: type={}", type, e);
             return Result.error("验证码发送失败");
         }
     }
@@ -200,8 +211,8 @@ public class UserController {
     @GetMapping(value = "/userInfo", produces = "application/json")
     public Result<User> userInfo() {
         Map<String, Object> claims = ThreadLocalUtil.get();
-        String phone = (String) claims.get("phone");
-        User user = userService.findByPhone(phone);
+        Integer userId = (Integer) claims.get("id");
+        User user = userService.findUserById(userId);
         return Result.success(user);
     }
 
@@ -324,6 +335,68 @@ public class UserController {
         }
     }
 
+    /**
+     * 注销账号（软删除，设置状态为deleted并清理Token）
+     */
+    @PostMapping("/deleteAccount")
+    @Log(module = "用户认证", operation = "注销账号", type = LogType.DELETE)
+    public Result<Void> deleteAccount(@RequestHeader("Authorization") String token) {
+        try {
+            Map<String, Object> claims = ThreadLocalUtil.get();
+            Integer userId = claims != null ? (Integer) claims.get("id") : null;
+            if (userId == null) {
+                return Result.error("用户未登录");
+            }
+            authService.deleteAccount(userId, token);
+            return Result.success();
+        } catch (AuthServiceImpl.BusinessException e) {
+            return Result.error(e.getMessage());
+        } catch (Exception e) {
+            log.error("注销账号失败", e);
+            return Result.error("注销失败，请稍后重试");
+        }
+    }
+
+    /**
+     * 获取系统配置信息（等级经验表、特权、上传限制等）
+     */
+    @GetMapping("/configInfo")
+    public Result<Map<String, Object>> getConfigInfo() {
+        return Result.success(UserConstant.getAllConfigInfo());
+    }
+
+    /**
+     * 获取当前用户资料完善度
+     */
+    @GetMapping("/profileCompletion")
+    public Result<Map<String, Object>> getProfileCompletion() {
+        Map<String, Object> claims = ThreadLocalUtil.get();
+        Integer userId = (Integer) claims.get("id");
+        User user = userService.findUserById(userId);
+        if (user == null) return Result.error("用户不存在");
+        Map<String, Object> data = UserConstant.getProfileCompletion(user);
+        data.put("claimed", authService.isProfileRewardClaimed(userId));
+        return Result.success(data);
+    }
+
+    /**
+     * 领取资料完善奖励（仅全部完成且从未领取过才发放）
+     */
+    @PostMapping("/claimProfileReward")
+    public Result<Map<String, Object>> claimProfileReward() {
+        Map<String, Object> claims = ThreadLocalUtil.get();
+        Integer userId = (Integer) claims.get("id");
+        try {
+            Map<String, Object> result = authService.claimProfileCompletionReward(userId);
+            return Result.success(result);
+        } catch (AuthServiceImpl.BusinessException e) {
+            return Result.error(e.getMessage());
+        } catch (Exception e) {
+            log.error("领取资料完善奖励异常: userId={}", userId, e);
+            return Result.error("领取奖励失败: " + e.getMessage());
+        }
+    }
+
     // ==================== 辅助方法 ====================
 
     /** 对公开接口返回的 User 进行手机号/邮箱脱敏 */
@@ -371,5 +444,21 @@ public class UserController {
         }
 
         return data;
+    }
+
+    /**
+     * 对账号（邮箱/手机号）做脱敏处理，用于日志记录
+     */
+    private String maskAccount(String account) {
+        if (account == null || account.isEmpty()) return "unknown";
+        if (account.contains("@")) {
+            int at = account.indexOf('@');
+            int keep = Math.min(3, at);
+            return account.substring(0, keep) + "***" + account.substring(at);
+        }
+        if (account.matches("\\d{11}")) {
+            return account.substring(0, 3) + "****" + account.substring(7);
+        }
+        return account.substring(0, Math.min(3, account.length())) + "***";
     }
 }

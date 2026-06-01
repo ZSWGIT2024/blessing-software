@@ -32,7 +32,7 @@ public class ChatWebSocketInterceptor implements HandshakeInterceptor {
             String token = servletRequest.getServletRequest().getParameter("token");
             String userId = servletRequest.getServletRequest().getParameter("userId");
 
-            log.info("WebSocket握手 - userId: {}, token存在: {}", userId, token != null);
+            log.info("WebSocket握手");
 
             // 使用优化后的JwtUtil验证token
             if (token != null && jwtUtil.validateToken(token)) {
@@ -45,12 +45,12 @@ public class ChatWebSocketInterceptor implements HandshakeInterceptor {
                     attributes.put("userId", tokenUserId);
                     attributes.put("token", token);
 
-                    log.info("WebSocket认证成功 - userId: {}", tokenUserId);
+                    log.info("WebSocket认证成功");
                     return true;
                 }
             }
 
-            log.warn("WebSocket认证失败 - userId: {}", userId);
+            log.warn("WebSocket认证失败");
             return false;
         }
         return false;

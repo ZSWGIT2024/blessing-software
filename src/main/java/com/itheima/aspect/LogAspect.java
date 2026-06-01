@@ -41,7 +41,8 @@ public class LogAspect {
     // 敏感字段列表（需要脱敏）
     private static final Set<String> SENSITIVE_FIELDS = Set.of(
             "password", "pwd", "token", "secret", "key", "credential",
-            "phone", "mobile", "email", "idCard", "bankCard"
+            "phone", "mobile", "email", "idCard", "bankCard",
+            "code", "captchaCode", "captchaUuid", "account"
     );
 
     /**
@@ -267,19 +268,59 @@ public class LogAspect {
 
         String result = json;
         for (String field : SENSITIVE_FIELDS) {
-            // 脱敏模式：保留前3位，其余用*代替
-            result = result.replaceAll(
+            // 字符串值：脱敏 "field": "value"
+            java.util.regex.Pattern p = java.util.regex.Pattern.compile(
                     "(\"" + field + "\"\\s*:\\s*\")([^\"]+)(\")",
-                    "$1***$3"
+                    java.util.regex.Pattern.CASE_INSENSITIVE
             );
-            // 数字类型的字段
-            result = result.replaceAll(
+            java.util.regex.Matcher m = p.matcher(result);
+            result = m.replaceAll(mr -> mr.group(1) + maskValue(mr.group(2)) + mr.group(3));
+
+            // 数字值：脱敏 "field": 12345
+            java.util.regex.Pattern pn = java.util.regex.Pattern.compile(
                     "(\"" + field + "\"\\s*:\\s*)(\\d+)",
-                    "$1***"
+                    java.util.regex.Pattern.CASE_INSENSITIVE
             );
+            java.util.regex.Matcher mn = pn.matcher(result);
+            result = mn.replaceAll(mr -> mr.group(1) + maskValue(mr.group(2)));
         }
 
         return result;
+    }
+
+    /**
+     * 对单个值做部分脱敏：
+     *  - 邮箱 →  zzx***@gmail.com
+     *  - 手机号(11位) → 138****5678
+     *  - 身份证(18位) → 110***********1234
+     *  - 短值(≤6位，如验证码) → ******
+     *  - 长值 → abc***xyz
+     */
+    private String maskValue(String value) {
+        if (value == null || value.isEmpty()) {
+            return "***";
+        }
+        // 邮箱
+        if (value.contains("@")) {
+            int at = value.indexOf('@');
+            int keep = Math.min(3, at);
+            return value.substring(0, keep) + "***" + value.substring(at);
+        }
+        // 11位手机号
+        if (value.matches("\\d{11}")) {
+            return value.substring(0, 3) + "****" + value.substring(7);
+        }
+        // 18位身份证
+        if (value.matches("\\d{18}")) {
+            return value.substring(0, 3) + "***********" + value.substring(14);
+        }
+        // 短值（验证码、token片段等）
+        if (value.length() <= 6) {
+            return "******";
+        }
+        // 长值：保留首尾部分
+        return value.substring(0, Math.min(3, value.length())) + "***"
+                + value.substring(Math.max(3, value.length() - 2));
     }
 
     /**

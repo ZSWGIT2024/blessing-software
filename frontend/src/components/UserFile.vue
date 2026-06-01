@@ -45,7 +45,7 @@
             <span v-if="usernameStatus === 'invalid'" class="status-icon invalid">❌ {{ usernameMessage }}</span>
           </div>
           <div class="dialog-actions">
-            <button @click="cancelUsernameDialog">取消</button>
+            <button class="cancel-btn" @click="cancelUsernameDialog">取消</button>
             <button @click="confirmUsername" :disabled="usernameStatus !== 'valid'">确认</button>
           </div>
         </div>
@@ -166,24 +166,32 @@
       </div>
     </div>
 
-    <!-- 动态组件渲染区（仅添加事件监听） -->
+    <!-- 会员功能暂未开放（非管理员） -->
+    <div v-if="tabContentVisible && activeTab === MemberBenefits && !userInfoStore.isAdmin" class="placeholder-container">
+      <div class="placeholder-content">
+        <div class="placeholder-icon">🔒</div>
+        <h3 class="placeholder-title">会员功能暂未开放</h3>
+        <p class="placeholder-desc">敬请期待后续版本...</p>
+      </div>
+    </div>
+    <!-- 动态组件渲染区（管理员可见会员功能） -->
     <component :is="activeTab" :key="activeTab.__name" :user-data="{ ...currentUserData }" :targetUser="getTargetUser()"
-      v-if="tabContentVisible" ref="activeComponent" @content-changed="handleContentChange"
+      v-else-if="tabContentVisible" ref="activeComponent" @content-changed="handleContentChange"
       @open-lightbox="openMediaViewer" @play-video="openVideoPlayer" />
   </div>
-  <!-- 单独处理 PrivateMessage -->
-  <PrivateMessage v-if="activeTab === 'PrivateMessage'" :key="'private-message-' + privateMessageVisible"
-    v-model:visible="privateMessageVisible" :targetUser="currentChatUser"
-    @update:visible="handlePrivateMessageVisibleChange" @close="handleClosePrivateMessage" />
-
   <!-- 确认对话框 -->
   <ConfirmDialog v-if="showConfirmDialog" :message="'您有未保存的更改，是否要保存？'" @confirm="confirmClose(true)"
     @cancel="confirmClose(false)" @close="showConfirmDialog = false" />
+
+  <!-- 头像裁剪弹窗 -->
+  <AvatarCropper :visible="showCropper" :file="pendingAvatarFile"
+    @confirm="handleCropConfirm" @cancel="showCropper = false; pendingAvatarFile = null" />
 
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import AvatarCropper from '@/components/AvatarCropper.vue'
 
 
 // Import child components
@@ -236,62 +244,62 @@ getUserInfo();
 const currentUserData = computed(() => userInfoStore.currentUser)
 
 //调用函数更新用户头像
-const handleAvatarChange = async (event) => {
+const handleAvatarChange = (event) => {
   const file = event.target.files[0];
   if (!file) return;
   event.target.value = '';
 
-  try {
-    // 验证文件类型和大小
-    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
-      throw new Error('请上传JPEG/PNG/WEBP/GIF格式图片');
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      throw new Error('图片大小不能超过10MB');
-    }
+  if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
+    ElMessage.error('请上传JPEG/PNG/WEBP/GIF格式图片');
+    return;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    ElMessage.error('图片大小不能超过10MB');
+    return;
+  }
 
+  pendingAvatarFile.value = file;
+  showCropper.value = true;
+};
+
+// 裁剪确认后上传
+const handleCropConfirm = async (croppedFile) => {
+  showCropper.value = false;
+  pendingAvatarFile.value = null;
+  if (!croppedFile) return;
+
+  try {
     isUploading.value = true;
     uploadProgress.value = 0;
 
-    // 压缩图片
-    const compressedFile = await compressImage(file);
-    //获取token状态
     const tokenStore = useTokenStore()
     const formData = new FormData();
-    formData.append('file', compressedFile);
-    // 上传图片到服务器
-    const response = await fetch('/api/upload', { // 修改为与后端一致的路径
+    formData.append('file', croppedFile);
+    const response = await fetch('/api/upload', {
       method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${tokenStore.accessToken}`
-        // 不要手动设置Content-Type，浏览器会自动添加正确的multipart边界
-      },
-      body: formData // 使用FormData作为body
+      headers: { 'Authorization': `Bearer ${tokenStore.accessToken}` },
+      body: formData
     });
 
-    // 处理服务器响应
     if (response.ok) {
       const data = await response.json();
-      // 构建完整URL
       const fullAvatarUrl = data.data
       let result = await useUpdateAvatarService(fullAvatarUrl);
       if (result.code === 0) {
-        // 更新store和本地状态
         userInfoStore.currentUser.avatar = fullAvatarUrl;
         localStorage.setItem('avatar', fullAvatarUrl);
         showToastMessage('头像更新成功', 'success');
       } else {
-        ElMessage.error(result.msg ? result.msg : '头像更新失败'); // 服务器返回的错误信息
+        ElMessage.error(result.msg ? result.msg : '头像更新失败');
       }
     } else {
-      throw new Error(data.message); // 服务器返回的错误信息
+      const data = await response.json();
+      throw new Error(data.message);
     }
-
   } catch (error) {
     console.error('头像上传错误:', error);
     ElMessage.error('账户异常！头像更新失败');
     handleAvatarError();
-    avatar.value = 'https://web-aliyun-zsw.oss-cn-shanghai.aliyuncs.com/%E6%83%A0%E5%A4%A9%E4%B8%8BLOGO.png';
   } finally {
     isUploading.value = false;
     uploadProgress.value = 0;
@@ -312,6 +320,8 @@ const avatar = userInfoStore.currentUser.avatar;
 const avatarInput = ref(null);
 const isUploading = ref(false);
 const uploadProgress = ref(0);
+const showCropper = ref(false);
+const pendingAvatarFile = ref(null);
 // const userStore = useUserStore()
 const currentContentType = ref('photos') // 默认显示照片
 const tabContentStyle = ref({
@@ -331,9 +341,13 @@ const getTargetUser = () => {
 // 在 data 部分添加 currentChatUser 的初始化
 const currentChatUser = ref(null)
 
+const handlePrivateMessageVisibleChange = (val) => {
+  privateMessageVisible.value = val
+}
+
 const handleClosePrivateMessage = () => {
-  // 关闭私信窗口，可以切换回其他标签
-  switchTab('UserInfo')
+  privateMessageVisible.value = false
+  switchTab('UserProfile')
 }
 
 
@@ -605,9 +619,8 @@ const stopDrag = () => {
 const switchTab = (tabName) => {
   nextTick(() => {
     try {
-      // 特殊处理内容展示标签
       if (tabName === 'ContentShow') {
-        currentContentType.value = 'photos' // 设置默认内容类型
+        currentContentType.value = 'photos'
       }
       if (activeTab.value === components[tabName]) {
         tabContentVisible.value = !tabContentVisible.value
@@ -1171,6 +1184,12 @@ onUnmounted(() => {
   border-color: #f44336;
 }
 
+.cancel-btn {
+  color: #ce6398;
+}
+.cancel-btn:hover {
+  color: red;
+}
 .status-icon {
   font-size: 14px;
   margin-top: 4px;
@@ -1427,5 +1446,29 @@ onUnmounted(() => {
 }
 
 
-/* 保持其他所有样式不变 */
+/* 会员功能暂未开放占位样式 */
+.placeholder-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 400px;
+}
+.placeholder-content {
+  text-align: center;
+  padding: 40px;
+}
+.placeholder-icon {
+  font-size: 64px;
+  margin-bottom: 20px;
+}
+.placeholder-title {
+  font-size: 24px;
+  color: #ff69b4;
+  margin-bottom: 12px;
+}
+.placeholder-desc {
+  font-size: 14px;
+  color: #999;
+}
 </style>

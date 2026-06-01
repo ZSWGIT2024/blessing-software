@@ -50,14 +50,14 @@ public class SmsService {
             JsonNode body = objectMapper.readTree(response.getData());
 
             if (!"OK".equals(body.path("Code").asText())) {
-                log.error("短信验证码发送失败: phone={}, code={}, msg={}",
-                        phone, body.path("Code").asText(), body.path("Message").asText());
+                log.error("短信验证码发送失败: phone={}, msg={}",
+                        phone, body.path("Message").asText());
                 return null;
             }
 
             JsonNode model = body.path("Model");
             String code = model.path("VerifyCode").asText();
-            log.info("短信验证码发送成功: phone={}, bizId={}", phone, model.path("BizId").asText());
+//            log.info("短信验证码发送成功: phone={}, bizId={}", phone, model.path("BizId").asText());
             return code;
 
         } catch (Exception e) {
@@ -86,11 +86,11 @@ public class SmsService {
             JsonNode body = objectMapper.readTree(response.getData());
 
             if (!"OK".equals(body.path("Code").asText())) {
-                log.error("短信异步发送失败: phone={}, code={}, msg={}",
-                        phone, body.path("Code").asText(), body.path("Message").asText());
+                log.error("短信异步发送失败: phone={}, msg={}",
+                        phone, body.path("Message").asText());
             } else {
                 JsonNode model = body.path("Model");
-                log.info("短信异步发送成功: phone={}, bizId={}", phone, model.path("BizId").asText());
+//                log.info("短信异步发送成功: phone={}, bizId={}", phone, model.path("BizId").asText());
             }
         } catch (Exception e) {
             log.error("短信异步发送异常: phone={}", phone, e);

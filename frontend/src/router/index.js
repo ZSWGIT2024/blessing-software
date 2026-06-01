@@ -62,6 +62,8 @@ const routes = [
         { path: 'logs/operation', component: () => import('@/components/admin/OperationLogs.vue'), name: 'admin-logs-operation' },
         { path: 'logs/login', component: () => import('@/components/admin/LoginRecords.vue'), name: 'admin-logs-login' },
         { path: 'system-messages', component: () => import('@/components/SystemMessageManagement.vue'), name: 'admin-system-messages' },
+        { path: 'comments', component: () => import('@/components/admin/AdminComments.vue'), name: 'admin-comments' },
+        { path: 'coin-analytics', component: () => import('@/components/admin/CoinAnalytics.vue'), name: 'admin-coin-analytics' },
         { path: 'feedback', component: FeedbackManagement, name: 'admin-feedback' },
         { path: '', name: 'admin-default', redirect: { name: 'admin-review' } }
       ]

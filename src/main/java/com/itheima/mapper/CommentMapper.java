@@ -13,10 +13,10 @@ public interface CommentMapper {
     /**
      * 添加评论
      */
-    @Insert("INSERT INTO comment(media_id, user_id, content, content_html, mentioned_users, " +
+    @Insert("INSERT INTO comment(media_id, media_source, user_id, content, content_html, mentioned_users, " +
             "parent_id, root_id, reply_to_user_id, reply_to_comment_id, status, ip_address, user_agent, " +
             "create_time, update_time) " +
-            "VALUES(#{mediaId}, #{userId}, #{content}, #{contentHtml}, " +
+            "VALUES(#{mediaId}, #{mediaSource}, #{userId}, #{content}, #{contentHtml}, " +
             "#{mentionedUsers, typeHandler=com.itheima.handler.JsonTypeHandler}, " +
             "#{parentId}, #{rootId}, #{replyToUserId}, #{replyToCommentId}, #{status}, " +
             "#{ipAddress}, #{userAgent}, now(), now())")
@@ -37,7 +37,7 @@ public interface CommentMapper {
      * 根据作品ID查询评论列表（顶级评论）
      */
     @Select("SELECT c.* FROM comment c " +
-            "WHERE c.media_id = #{mediaId} AND c.parent_id = 0 AND c.status = 'active' " +
+            "WHERE c.media_id = #{mediaId} AND c.media_source = #{mediaSource} AND c.parent_id = 0 AND c.status = 'active' " +
             "ORDER BY " +
             "CASE WHEN c.is_top = 1 THEN 0 ELSE 1 END, " +  // 置顶评论在前
             "c.create_time DESC " +
@@ -47,6 +47,7 @@ public interface CommentMapper {
                     typeHandler = com.itheima.handler.JsonTypeHandler.class)
     })
     List<Comment> findByMediaId(@Param("mediaId") Integer mediaId,
+                                @Param("mediaSource") String mediaSource,
                                 @Param("offset") Integer offset,
                                 @Param("limit") Integer limit);
 
@@ -115,8 +116,8 @@ public interface CommentMapper {
      * 统计作品的评论数
      */
     @Select("SELECT COUNT(*) FROM comment " +
-            "WHERE media_id = #{mediaId} AND status = 'active' AND parent_id = 0")
-    Long countByMediaId(@Param("mediaId") Integer mediaId);
+            "WHERE media_id = #{mediaId} AND media_source = #{mediaSource} AND status = 'active' AND parent_id = 0")
+    Long countByMediaId(@Param("mediaId") Integer mediaId, @Param("mediaSource") String mediaSource);
 
     /**
      * 统计用户的评论数
@@ -128,14 +129,16 @@ public interface CommentMapper {
      * 查询热门评论（按点赞数排序）
      */
     @Select("SELECT * FROM comment " +
-            "WHERE media_id = #{mediaId} AND status = 'active' AND parent_id = 0 " +
+            "WHERE media_id = #{mediaId} AND media_source = #{mediaSource} AND status = 'active' AND parent_id = 0 " +
             "ORDER BY like_count DESC, create_time DESC " +
             "LIMIT #{limit}")
     @Results({
             @Result(property = "mentionedUsers", column = "mentioned_users",
                     typeHandler = com.itheima.handler.JsonTypeHandler.class)
     })
-    List<Comment> findHotComments(@Param("mediaId") Integer mediaId, @Param("limit") Integer limit);
+    List<Comment> findHotComments(@Param("mediaId") Integer mediaId,
+                                   @Param("mediaSource") String mediaSource,
+                                   @Param("limit") Integer limit);
 
     /**
      * 管理员：更新评论审核状态
@@ -158,37 +161,12 @@ public interface CommentMapper {
     int updateTopStatus(@Param("id") Integer id, @Param("isTop") Boolean isTop);
 
     /**
-     * 管理员：分页查询评论（用于审核）
+     * 管理员：分页查询评论（用于审核）—— XML: CommentMapper.xml
      */
-    @Select("<script>" +
-            "SELECT * FROM comment " +
-            "<where>" +
-            "<if test='mediaId != null'>" +
-            "   AND media_id = #{mediaId}" +
-            "</if>" +
-            "<if test='userId != null'>" +
-            "   AND user_id = #{userId}" +
-            "</if>" +
-            "<if test='auditStatus != null and auditStatus != \"\"'>" +
-            "   AND audit_status = #{auditStatus}" +
-            "</if>" +
-            "<if test='status != null and status != \"\"'>" +
-            "   AND status = #{status}" +
-            "</if>" +
-            "<if test='keyword != null and keyword != \"\"'>" +
-            "   AND content LIKE CONCAT('%', #{keyword}, '%')" +
-            "</if>" +
-            "</where>" +
-            " ORDER BY create_time DESC " +
-            " LIMIT #{limit} OFFSET #{offset}" +
-            "</script>")
-    @Results({
-            @Result(property = "mentionedUsers", column = "mentioned_users",
-                    typeHandler = com.itheima.handler.JsonTypeHandler.class)
-    })
     List<Comment> findPageForAdmin(@Param("offset") Integer offset,
                                    @Param("limit") Integer limit,
                                    @Param("mediaId") Integer mediaId,
+                                   @Param("mediaSource") String mediaSource,
                                    @Param("userId") Integer userId,
                                    @Param("auditStatus") String auditStatus,
                                    @Param("status") String status,
@@ -200,4 +178,27 @@ public interface CommentMapper {
     @Update("UPDATE comment SET report_count = report_count + 1, update_time = now() " +
             "WHERE id = #{commentId}")
     int incrementReportCount(@Param("commentId") Integer commentId);
+
+    /**
+     * 评论统计信息
+     */
+    @Select("SELECT " +
+            "COUNT(*) as total, " +
+            "SUM(CASE WHEN audit_status = 'pending' THEN 1 ELSE 0 END) as pendingAudit, " +
+            "SUM(CASE WHEN report_count > 0 THEN 1 ELSE 0 END) as reported, " +
+            "SUM(CASE WHEN is_top = 1 THEN 1 ELSE 0 END) as top, " +
+            "SUM(CASE WHEN status = 'hidden' THEN 1 ELSE 0 END) as hidden, " +
+            "SUM(CASE WHEN DATE(create_time) = CURDATE() THEN 1 ELSE 0 END) as todayNew " +
+            "FROM comment")
+    Map<String, Object> getCommentStatistics();
+
+    /**
+     * 管理员分页查询评论总数（用于分页）—— XML: CommentMapper.xml
+     */
+    Long countByFilters(@Param("mediaId") Integer mediaId,
+                        @Param("mediaSource") String mediaSource,
+                        @Param("userId") Integer userId,
+                        @Param("auditStatus") String auditStatus,
+                        @Param("status") String status,
+                        @Param("keyword") String keyword);
 }

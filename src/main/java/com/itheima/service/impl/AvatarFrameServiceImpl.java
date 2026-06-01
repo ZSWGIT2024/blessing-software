@@ -30,6 +30,11 @@ public class AvatarFrameServiceImpl implements AvatarFrameService {
     private final UserMapper userMapper;
 
     @Override
+    public AvatarFrame getDefaultFrame() {
+        return frameMapper.selectById(1);
+    }
+
+    @Override
     public AvatarFrame getCurrentFrame(Integer userId) {
         // 1. 查询用户当前使用的头像框ID
         Integer frameId = userMapper.selectCurrentFrameId(userId);

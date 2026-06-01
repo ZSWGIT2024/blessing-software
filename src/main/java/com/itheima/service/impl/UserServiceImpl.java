@@ -5,7 +5,6 @@ import com.itheima.dto.UserSimpleDTO;
 import com.itheima.mapper.UserMapper;
 import com.itheima.pojo.Result;
 import com.itheima.pojo.User;
-import com.itheima.service.AvatarFrameService;
 import com.itheima.service.ExpService;
 import com.itheima.service.UserService;
 import com.itheima.utils.BCryptUtil;
@@ -52,7 +51,6 @@ public class UserServiceImpl implements UserService {
         user.setPhone(phone);
         user.setNickname(username); // 初始昵称同用户名
         user.setAvatar(defaultAvataUrl);
-        user.setEmail(phone + "@temp.com"); // 临时邮箱
         user.setPassword(BCryptUtil.encode(password));
         user.setUserType(0); // 普通用户
         user.setStatus("active"); // 正常状态
@@ -164,7 +162,7 @@ public class UserServiceImpl implements UserService {
             int result = userMapper.updateCoinBalance(id, coinBalance);
             return result > 0;
         } catch (Exception e) {
-            log.error("更新用户积分失败", e);
+            log.error("更新用户电力失败", e);
             return false;
         }
     }
@@ -270,7 +268,7 @@ public class UserServiceImpl implements UserService {
             stats.put("maxUploads", getIntValue(uploadStats.get("max_uploads")));
         }
 
-        // 积分统计
+        // 电力统计
         Map<String, Object> coinStats = userMapper.getUserCoinStats();
         if (coinStats != null) {
             stats.put("totalCoins", getIntValue(coinStats.get("total_coins")));
@@ -347,6 +345,12 @@ public class UserServiceImpl implements UserService {
         String hashedPassword = BCryptUtil.encode(newPassword);
         userMapper.updatePwd(userId, hashedPassword);
         log.info("用户密码已更新：userId={}", userId);
+    }
+
+    @Override
+    public void deleteAccount(Integer userId) {
+        userMapper.softDeleteUser(userId, "deleted", LocalDateTime.now());
+        log.info("用户账号已注销: userId={}", userId);
     }
 
     @Override

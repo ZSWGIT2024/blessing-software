@@ -1,8 +1,11 @@
 package com.itheima.controller;
 
+import com.itheima.annotation.RequireAdmin;
 import com.itheima.common.UserConstant;
+import com.itheima.pojo.Notification;
 import com.itheima.pojo.Result;
 import com.itheima.pojo.User;
+import com.itheima.service.NotificationService;
 import com.itheima.service.impl.LoginSecurityService;
 import com.itheima.service.UserService;
 import com.itheima.utils.ThreadLocalUtil;
@@ -28,19 +31,10 @@ public class UserAdminController {
 
     private final UserService userService;
     private final LoginSecurityService loginSecurityService;
-
-    /**
-     * 检查当前用户是否是管理员
-     */
-    private boolean checkAdminPermission() {
-        Map<String, Object> claims = ThreadLocalUtil.get();
-        Integer userId = (Integer) claims.get("id");
-
-        User currentUser = userService.findUserById(userId);
-        return currentUser != null && currentUser.isAdmin();
-    }
+    private final NotificationService notificationService;
 
     // 优化getUserList方法：
+    @RequireAdmin
     @GetMapping("/list")
     public Result<Map<String, Object>> getUserList(
             @RequestParam(defaultValue = "1", name = "page") @Min(1) Integer page,
@@ -50,10 +44,6 @@ public class UserAdminController {
             @RequestParam(required = false, name = "status") String status,
             @RequestParam(required = false, name = "minLevel") Integer minLevel,
             @RequestParam(required = false, name = "maxLevel") Integer maxLevel) {
-
-        if (!checkAdminPermission()) {
-            return Result.error("权限不足");
-        }
 
         Map<String, Object> filters = new HashMap<>();
         filters.put("keyword", keyword);
@@ -69,12 +59,9 @@ public class UserAdminController {
     /**
      * 获取用户详情（管理员视角）
      */
+    @RequireAdmin
     @GetMapping("/detail/{id}")
     public Result<User> getUserDetail(@PathVariable("id") Integer id) {
-        if (!checkAdminPermission()) {
-            return Result.error("权限不足");
-        }
-
         User user = userService.findUserById(id);
         if (user == null) {
             return Result.error("用户不存在");
@@ -86,14 +73,11 @@ public class UserAdminController {
     /**
      * 封禁/解封用户
      */
+    @RequireAdmin
     @PatchMapping("/status/{id}")
     public Result<String> updateUserStatus(
             @PathVariable("id") Integer id,
             @RequestParam("status") @NotNull String status) {
-
-        if (!checkAdminPermission()) {
-            return Result.error("权限不足");
-        }
 
         // 验证状态参数
         if (!UserConstant.STATUS_ACTIVE.equals(status) &&
@@ -125,15 +109,12 @@ public class UserAdminController {
     /**
      * 更新用户VIP信息
      */
+    @RequireAdmin
     @PostMapping("/vip/{id}")
     public Result<String> updateUserVip(
             @PathVariable("id") Integer id,
             @RequestParam("vipType") @Min(0) @Max(4) Integer vipType,
             @RequestParam(required = false, name = "days") Integer days) {
-
-        if (!checkAdminPermission()) {
-            return Result.error("权限不足");
-        }
 
         User user = userService.findUserById(id);
         if (user == null) {
@@ -174,6 +155,7 @@ public class UserAdminController {
             String message = vipType > 0 ?
                     String.format("VIP设置成功，类型: %s", getVipTypeName(vipType)) :
                     "VIP已取消";
+            sendAdminNotify(id, "VIP变更", message);
             return Result.success(message);
         } else {
             return Result.error("VIP更新失败");
@@ -181,17 +163,14 @@ public class UserAdminController {
     }
 
     /**
-     * 调整用户积分
+     * 调整用户电力
      */
+    @RequireAdmin
     @PostMapping("/coins/{id}")
     public Result<String> updateUserCoins(
             @PathVariable("id") Integer id,
             @RequestParam("amount") Integer amount,
             @RequestParam(required = false, name = "reason") String reason) {
-
-        if (!checkAdminPermission()) {
-            return Result.error("权限不足");
-        }
 
         User user = userService.findUserById(id);
         if (user == null) {
@@ -200,31 +179,32 @@ public class UserAdminController {
 
         int newBalance = user.getCoinBalance() + amount;
         if (newBalance < 0) {
-            return Result.error("积分不能为负数");
+            return Result.error("电力不能为负数");
         }
 
         boolean success = userService.updateCoinBalance(id, newBalance);
         if (success) {
-            log.info("管理员调整用户积分: 用户ID={}, 调整={}, 新余额={}, 原因={}",
+            log.info("管理员调整用户电力: 用户ID={}, 调整={}, 新余额={}, 原因={}",
                     id, amount, newBalance, reason);
-            return Result.success(String.format("积分调整成功，新余额: %d", newBalance));
+            String msg = String.format("电力调整成功，新余额: %d", newBalance);
+            String reasonText = reason != null && !reason.isBlank() ? "，原因：" + reason : "";
+            sendAdminNotify(id, "电力变更",
+                    String.format("管理员调整了您的电力 %+d⚡️，当前余额 %d⚡️%s", amount, newBalance, reasonText));
+            return Result.success(msg);
         } else {
-            return Result.error("积分调整失败");
+            return Result.error("电力调整失败");
         }
     }
 
     /**
      * 修改用户等级
      */
+    @RequireAdmin
     @PostMapping("/level/{id}")
     public Result<String> updateUserLevel(
             @PathVariable("id") Integer id,
             @RequestParam("level") @Min(1) Integer level,
             @RequestParam(defaultValue = "0", name = "exp") Long exp) {
-
-        if (!checkAdminPermission()) {
-            return Result.error("权限不足");
-        }
 
         User user = userService.findUserById(id);
         if (user == null) {
@@ -237,6 +217,8 @@ public class UserAdminController {
         boolean success = userService.updateUserLevel(id, level, exp, nextLevelExp);
         if (success) {
             log.info("管理员修改用户等级: 用户ID={}, 新等级={}, 新经验={}", id, level, exp);
+            sendAdminNotify(id, "等级变更",
+                    String.format("管理员将您的等级调整为 Lv.%d，经验值调整为 %d", level, exp));
             return Result.success(String.format("等级修改成功，当前等级: %d", level));
         } else {
             return Result.error("等级修改失败");
@@ -246,12 +228,9 @@ public class UserAdminController {
     /**
      * 搜索用户
      */
+    @RequireAdmin
     @GetMapping("/search")
     public Result<List<User>> searchUsers(String keyword) {
-
-        if (!checkAdminPermission()) {
-            return Result.error("权限不足");
-        }
 
         if (keyword == null || keyword.isEmpty()) {
             return Result.error("请输入搜索关键词");
@@ -268,31 +247,25 @@ public class UserAdminController {
     /**
      * 解锁账户
      */
+    @RequireAdmin
     @PostMapping("/unlock/{id}")
     public Result<String> unlockUser(@PathVariable("id") Integer id) {
-        if (!checkAdminPermission()) {
-            return Result.error("权限不足");
-        }
-
         User user = userService.findUserById(id);
         if (user == null) {
             return Result.error("用户不存在");
         }
 
         loginSecurityService.unlockAccount(user.getPhone());
-        log.info("管理员解锁用户账户: 用户ID={}, 手机号={}", id, user.getPhone());
+        log.info("管理员解锁用户账户: 用户ID={}", id);
         return Result.success("账户已解锁");
     }
 
     /**
      * 获取用户统计信息
      */
+    @RequireAdmin
     @GetMapping("/stats")
     public Result<Map<String, Object>> getUserStats() {
-        if (!checkAdminPermission()) {
-            return Result.error("权限不足");
-        }
-
         Map<String, Object> stats = userService.getUserStatistics();
         return Result.success(stats);
     }
@@ -309,5 +282,20 @@ public class UserAdminController {
             case 4 -> "终身VIP";
             default -> "未知";
         };
+    }
+
+    /** 向目标用户发送系统通知 */
+    private void sendAdminNotify(Integer userId, String title, String content) {
+        try {
+            Notification n = new Notification();
+            n.setUserId(userId);
+            n.setType("system");
+            n.setTitle(title);
+            n.setContent(content);
+            n.setRelatedType("admin");
+            notificationService.sendNotification(n);
+        } catch (Exception e) {
+            log.error("发送管理通知失败: userId={}", userId, e);
+        }
     }
 }

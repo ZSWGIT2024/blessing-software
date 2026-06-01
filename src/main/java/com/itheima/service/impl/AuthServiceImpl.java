@@ -2,9 +2,13 @@ package com.itheima.service.impl;
 
 import com.itheima.common.UserConstant;
 import com.itheima.dto.*;
+import com.itheima.mapper.UserMapper;
+import com.itheima.mapper.UserProfileRewardMapper;
 import com.itheima.pojo.LoginRecord;
 import com.itheima.pojo.User;
+import com.itheima.pojo.UserProfileReward;
 import com.itheima.service.AuthService;
+import com.itheima.service.ExpService;
 import com.itheima.service.LoginRecordService;
 import com.itheima.service.UserService;
 import com.itheima.utils.*;
@@ -31,6 +35,9 @@ public class AuthServiceImpl implements AuthService {
     private final LoginSecurityService loginSecurityService;
     private final LoginRecordService loginRecordService;
     private final AsyncTaskService asyncTaskService;
+    private final ExpService expService;
+    private final UserMapper userMapper;
+    private final UserProfileRewardMapper userProfileRewardMapper;
     private final IpLocationUtil ipLocationUtil;
     private final AdvancedIpLocationUtil advancedIpLocationUtil;
     private final CaptchaService captchaService;
@@ -76,8 +83,8 @@ public class AuthServiceImpl implements AuthService {
                 : account.substring(0, 3) + "****" + account.substring(7, 11);
         String username = "用户" + maskedAccount;
 
-        // 5. 注册
-        String phone = isEmailReg ? account : account;
+        // 5. 注册：根据账号类型分别赋值手机号或邮箱
+        String phone = isEmailReg ? null : account;
         User newUser = userService.saveUser(username, phone, password, clientIp, registerLocation, registerSource);
         if (isEmailReg) {
             userService.updateUserEmail(newUser.getId(), account);
@@ -154,6 +161,11 @@ public class AuthServiceImpl implements AuthService {
                     identifier, "password", clientIp, null, userAgent, browser, os, "fail", "账号已被封禁"));
             throw new BusinessException("账号已被封禁");
         }
+        if (UserConstant.STATUS_DELETED.equals(loginUser.getStatus())) {
+            asyncTaskService.saveLoginRecord(buildLoginRecord(loginUser.getId(), loginUser.getUsername(),
+                    identifier, "password", clientIp, null, userAgent, browser, os, "fail", "账号已被注销"));
+            throw new BusinessException("账号已被注销，如需恢复可联系管理员");
+        }
 
         // 5. 密码验证（含MD5→BCrypt迁移）
         if (!verifyPassword(password, loginUser)) {
@@ -182,7 +194,17 @@ public class AuthServiceImpl implements AuthService {
                 identifier, "password", clientIp, location, userAgent, browser, os, "success", null);
         asyncTaskService.saveLoginRecord(successRecord);
 
-        log.info("用户登录成功: userId={}, account={}, loginIp={}", loginUser.getId(), identifier, clientIp);
+        // 9. 记录登录事件到统计表
+        Map<String, Object> loginData = new HashMap<>();
+        loginData.put("loginIp", clientIp);
+        loginData.put("loginLocation", location);
+        loginData.put("loginType", "password");
+        loginData.put("userAgent", userAgent);
+        loginData.put("browser", browser);
+        loginData.put("os", os);
+        asyncTaskService.recordLoginEvent(loginUser.getId(), loginData);
+
+        log.info("用户登录成功: userId={}, account={}, loginIp={}", loginUser.getId(), maskAccount(identifier), clientIp);
 
         return buildLoginResult(loginUser, accessToken, refreshToken, clientIp, location);
     }
@@ -242,7 +264,14 @@ public class AuthServiceImpl implements AuthService {
 
         // 5. 检查用户状态
         if (!UserConstant.STATUS_ACTIVE.equals(loginUser.getStatus())) {
+            asyncTaskService.saveLoginRecord(buildLoginRecord(loginUser.getId(), loginUser.getUsername(),
+                    identifier, "code", clientIp, null, userAgent, browser, os, "fail", "账号已被封禁"));
             throw new BusinessException("账号已被封禁");
+        }
+        if (UserConstant.STATUS_DELETED.equals(loginUser.getStatus())) {
+            asyncTaskService.saveLoginRecord(buildLoginRecord(loginUser.getId(), loginUser.getUsername(),
+                    identifier, "code", clientIp, null, userAgent, browser, os, "fail", "账号已被注销"));
+            throw new BusinessException("账号已被注销，如需恢复可联系管理员");
         }
 
         // 6. 获取位置，更新登录信息
@@ -269,7 +298,7 @@ public class AuthServiceImpl implements AuthService {
         loginData.put("loginType", "code");
         asyncTaskService.recordLoginEvent(loginUser.getId(), loginData);
 
-        log.info("验证码登录成功: userId={}, account={}, loginIp={}", loginUser.getId(), identifier, clientIp);
+        log.info("验证码登录成功: userId={}, account={}, loginIp={}", loginUser.getId(), maskAccount(identifier), clientIp);
 
         return buildLoginResult(loginUser, accessToken, refreshToken, clientIp, location);
     }
@@ -310,7 +339,7 @@ public class AuthServiceImpl implements AuthService {
             smsService.sendAsync(target, code, type);
         }
 
-        log.info("验证码已生成并提交异步发送: target={}, type={}", target, type);
+        log.info("验证码已生成并提交异步发送: target={}, type={}", maskAccount(target), type);
     }
 
     // ==================== 重置密码 ====================
@@ -395,7 +424,7 @@ public class AuthServiceImpl implements AuthService {
             }
             userService.updatePhone(userId, newPhone);
             user.setPhone(newPhone);
-            log.info("用户更换手机号成功: userId={}, newPhone={}", userId, newPhone);
+            log.info("用户更换手机号成功: userId={}, newPhone={}", userId, maskPhone(newPhone));
         }
 
         // 4. 更新邮箱
@@ -409,7 +438,7 @@ public class AuthServiceImpl implements AuthService {
             }
             userService.updateUserEmail(userId, newEmail);
             user.setEmail(newEmail);
-            log.info("用户更换邮箱成功: userId={}, newEmail={}", userId, newEmail);
+            log.info("用户更换邮箱成功: userId={}, newEmail={}", userId, maskEmail(newEmail));
         }
 
         // 5. 无变更
@@ -461,7 +490,7 @@ public class AuthServiceImpl implements AuthService {
         // 4. 更新密码
         userService.updatePasswordById(user.getId(), newPwd);
 
-        log.info("忘记密码-密码重置成功: userId={}, account={}", user.getId(), account);
+        log.info("忘记密码-密码重置成功: userId={}, account={}", user.getId(), maskAccount(account));
     }
 
     // ==================== 登出 ====================
@@ -476,6 +505,104 @@ public class AuthServiceImpl implements AuthService {
         }
 
         log.info("用户登出成功");
+    }
+
+    // ==================== 注销账号 ====================
+
+    @Override
+    @Transactional
+    public void deleteAccount(Integer userId, String token) {
+        if (userId == null) {
+            throw new BusinessException("用户ID不能为空");
+        }
+
+        User user = userService.findUserById(userId);
+        if (user == null) {
+            throw new BusinessException("用户不存在");
+        }
+
+        // 1. Token加入黑名单
+        jwtTokenService.addToBlacklist(token);
+
+        // 2. 撤销Refresh Token
+        jwtTokenService.revokeRefreshToken(userId);
+
+        // 3. 软删除用户（设置状态为deleted）
+        userService.deleteAccount(userId);
+
+        log.info("用户已注销账号: userId={}", userId);
+    }
+
+    // ==================== 资料完善奖励 ====================
+
+    @Override
+    @Transactional
+    public Map<String, Object> claimProfileCompletionReward(Integer userId) {
+        User user = userService.findUserById(userId);
+        if (user == null) throw new BusinessException("用户不存在");
+
+        Map<String, Object> completion = UserConstant.getProfileCompletion(user);
+        if (!Boolean.TRUE.equals(completion.get("isComplete"))) {
+            throw new BusinessException("资料尚未完善，还差 " + completion.get("remaining") + " 项");
+        }
+
+        // 检查是否已领取过（Redis防重复，DB兜底查询）
+        String claimedKey = "profile:reward:claimed:" + userId;
+        if (Boolean.TRUE.equals(redisTemplate.hasKey(claimedKey))) {
+            throw new BusinessException("奖励已领取过，每个账号仅限一次");
+        }
+        try {
+            if (userProfileRewardMapper.countByUserId(userId) > 0) {
+                redisTemplate.opsForValue().set(claimedKey, "1");
+                throw new BusinessException("奖励已领取过，每个账号仅限一次");
+            }
+        } catch (BusinessException e) { throw e; }
+        catch (Exception e) { log.warn("查询user_profile_reward失败(表可能未创建): {}", e.getMessage()); }
+
+        int coinAwarded = UserConstant.CoinAction.getBaseCoin(UserConstant.ExpAction.COMPLETE_PROFILE);
+        int expAwarded = UserConstant.ExpAction.getBaseExp(UserConstant.ExpAction.COMPLETE_PROFILE);
+
+        // 发放电力（同步写入DB）
+        if (coinAwarded > 0) {
+            userMapper.addCoinBalance(userId, coinAwarded);
+        }
+
+        // 发放经验（同步写入DB，写入user_exp_record表）
+        expService.addExperience(userId, UserConstant.ExpAction.COMPLETE_PROFILE, "完善资料奖励");
+
+        // 写入user_profile_reward表（持久化领取记录；表未创建则跳过）
+        try {
+            UserProfileReward rewardRecord = new UserProfileReward();
+            rewardRecord.setUserId(userId);
+            rewardRecord.setExpAwarded(expAwarded);
+            rewardRecord.setCoinAwarded(coinAwarded);
+            userProfileRewardMapper.insert(rewardRecord);
+        } catch (Exception e) {
+            log.warn("写入user_profile_reward失败(表可能未创建): {}", e.getMessage());
+        }
+
+        // Redis标记已领取
+        redisTemplate.opsForValue().set(claimedKey, "1");
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("success", true);
+        result.put("expAwarded", expAwarded);
+        result.put("coinAwarded", coinAwarded);
+        result.put("message", "恭喜获得完善资料奖励！经验+" + expAwarded + "，电力+" + coinAwarded);
+
+        log.info("用户 {} 领取了资料完善奖励: exp={}, coin={}", userId, expAwarded, coinAwarded);
+        return result;
+    }
+
+    @Override
+    public boolean isProfileRewardClaimed(Integer userId) {
+        String claimedKey = "profile:reward:claimed:" + userId;
+        if (Boolean.TRUE.equals(redisTemplate.hasKey(claimedKey))) return true;
+        try {
+            return userProfileRewardMapper.countByUserId(userId) > 0;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     // ==================== 刷新Token ====================
@@ -507,6 +634,17 @@ public class AuthServiceImpl implements AuthService {
         int at = email.indexOf('@');
         if (at <= 2) return email;
         return email.substring(0, 2) + "***" + email.substring(at);
+    }
+
+    /**
+     * 通用账号脱敏：自动识别邮箱或手机号
+     */
+    private String maskAccount(String account) {
+        if (account == null || account.isEmpty()) return "unknown";
+        if (isEmail(account)) return maskEmail(account);
+        if (account.matches("1[3-9]\\d{9}")) return maskPhone(account);
+        if (account.length() <= 4) return "******";
+        return account.substring(0, Math.min(3, account.length())) + "***";
     }
 
     private String normalizeAccount(String account) {
@@ -593,7 +731,9 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 更新用户登录信息（含连续登录天数计算）
+     * 更新用户登录信息（同步计算loginDays + totalLoginDays，异步持久化DB）
+     * loginDays/totalLoginDays必须在同步阶段完成计算（返回值依赖这些字段），
+     * DB写入通过AsyncTaskService异步执行以提升登录响应速度
      */
     private void updateLoginInfo(User user, String clientIp, String location) {
         LocalDateTime now = LocalDateTime.now();
@@ -626,7 +766,8 @@ public class AuthServiceImpl implements AuthService {
                     user.getId(), user.getLoginDays(), user.getTotalLoginDays());
         }
 
-        userService.updateLoginInfo(user);
+        // DB写入改异步，不阻塞登录响应
+        asyncTaskService.persistLoginInfo(user);
     }
 
     /**
@@ -699,7 +840,7 @@ public class AuthServiceImpl implements AuthService {
                 .tokenType("Bearer")
                 .accessTokenExpireIn(1800)
                 .userId(loginUser.getId())
-                .phone(loginUser.getPhone().substring(0, 3) + "****" + loginUser.getPhone().substring(7, 11))
+                .phone(loginUser.getPhone() != null ? maskPhone(loginUser.getPhone()) : loginUser.getEmail())
                 .username(loginUser.getUsername())
                 .nickname(loginUser.getNickname())
                 .avatar(loginUser.getAvatar())

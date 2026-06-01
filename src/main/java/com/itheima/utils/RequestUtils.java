@@ -67,6 +67,7 @@ public class RequestUtils {
         User user = new User();
         user.setId(getCurrentUserId());
         user.setPhone(getCurrentPhone());
+        user.setEmail(getCurrentEmail());
         user.setUsername(getCurrentUsername());
         user.setNickname(getCurrentNickname());
         user.setUserType(getCurrentUserType());

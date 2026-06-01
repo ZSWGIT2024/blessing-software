@@ -19,14 +19,16 @@
           <div class="level-display" title="等级">Lv{{ userInfoStore.currentUser.level || '1' }}</div>
           <div class="exp-display" title="当前经验">
             {{ currentExp }}/{{ currentExp > nextLevelExp ? '∞' : nextLevelExp }} ({{ expPercentage > 100 ? '100' :
-            expPercentage }}%)
+              expPercentage }}%)
           </div>
           <div class="exp-bar">
             <div class="exp-progress" :style="{ width: expPercentage + '%' }"></div>
           </div>
           <div class="profile-coinBalance">
-            <span class="label" title="积分总额">💰:</span>
+            <span class="label" title="电力总额">⚡️:</span>
             <span class="value">{{ formatCoinBalance(userInfoStore.currentUser.coinBalance) }}</span>
+            <button class="coin-history-btn" @click="openCoinHistory" title="查看电力记录">📋</button>
+            <button class="coin-history-btn" @click="openDailyStats" title="每日经验/积分统计">📊</button>
           </div>
         </div>
 
@@ -34,22 +36,19 @@
           <!-- 分类标签页 -->
           <el-tabs type="border-card">
             <el-tab-pane label="全部">
-              <FrameCategory :frames="allFrames" :current-frame="currentFrame" @select="selectFrame" />
+              <FrameCategory :frames="allFrames" :current-frame="currentFrame" :user-level="userInfoStore.currentUser?.level || 0" :user-vip-type="userInfoStore.currentUser?.vipType || 0" :user-login-days="userInfoStore.currentUser?.totalLoginDays || 0" @select="selectFrame" @unlock="handleUnlockFrame" />
             </el-tab-pane>
 
             <el-tab-pane label="等级解锁">
-              <FrameCategory :frames="categorizedFrames.levelFrames" :current-frame="currentFrame"
-                @select="selectFrame" />
+              <FrameCategory :frames="categorizedFrames.levelFrames" :current-frame="currentFrame" :user-level="userInfoStore.currentUser?.level || 0" :user-vip-type="userInfoStore.currentUser?.vipType || 0" :user-login-days="userInfoStore.currentUser?.totalLoginDays || 0" @select="selectFrame" @unlock="handleUnlockFrame" />
             </el-tab-pane>
 
             <el-tab-pane label="VIP解锁">
-              <FrameCategory :frames="categorizedFrames.vipFrames" :current-frame="currentFrame"
-                @select="selectFrame" />
+              <FrameCategory :frames="categorizedFrames.vipFrames" :current-frame="currentFrame" :user-level="userInfoStore.currentUser?.level || 0" :user-vip-type="userInfoStore.currentUser?.vipType || 0" :user-login-days="userInfoStore.currentUser?.totalLoginDays || 0" @select="selectFrame" @unlock="handleUnlockFrame" />
             </el-tab-pane>
 
             <el-tab-pane label="登录奖励">
-              <FrameCategory :frames="categorizedFrames.loginFrames" :current-frame="currentFrame"
-                @select="selectFrame" />
+              <FrameCategory :frames="categorizedFrames.loginFrames" :current-frame="currentFrame" :user-level="userInfoStore.currentUser?.level || 0" :user-vip-type="userInfoStore.currentUser?.vipType || 0" :user-login-days="userInfoStore.currentUser?.totalLoginDays || 0" @select="selectFrame" @unlock="handleUnlockFrame" />
             </el-tab-pane>
           </el-tabs>
         </el-dialog>
@@ -59,10 +58,11 @@
             <span class="vip-type" v-if="userInfoStore.currentUser.vipType == 1" title="月度VIP">月VIP</span>
             <span class="vip-type" v-else-if="userInfoStore.currentUser.vipType == 2" title="季度VIP">季VIP</span>
             <span class="vip-type" v-else-if="userInfoStore.currentUser.vipType == 3" title="年度VIP">年VIP</span>
-            <span class="vip-type" v-else="userInfoStore.currentUser.vipType == 4" title="永久VIP">永久VIP</span>
+            <span class="vip-type" v-else-if="userInfoStore.currentUser.vipType == 4" title="永久VIP">永久VIP</span>
             @{{ userInfoStore.currentUser.username || '未命名用户' }}
             <span class="online-dot" title="在线" v-if="userInfoStore.currentUser.isOnline"></span>
             <span class="offline-dot" title="离线" v-else></span>
+            <button v-if="isCurrentUser" class="detail-btn" @click="openDetailModal" title="系统详情">📋 详情</button>
           </h3>
           <p>昵称：
             <span class="nickname-span" title="昵称">{{ userInfoStore.currentUser.nickname || '未命名昵称' }}</span>
@@ -83,29 +83,59 @@
         </div>
       </div>
 
+      <!-- 资料完善度横幅 -->
+      <div v-if="isCurrentUser && profileCompletion?.isComplete === false" class="completion-banner">
+        <div class="completion-info">
+          <span class="completion-title">📝 资料完善度</span>
+          <span class="completion-text">{{ profileCompletion.completed }}/{{ profileCompletion.total }} 项已完成</span>
+          <span class="completion-pct">({{ profileCompletion.percentage }}%)</span>
+        </div>
+        <div class="completion-bar">
+          <div class="completion-progress" :style="{ width: profileCompletion.percentage + '%' }"></div>
+        </div>
+        <span v-if="profileCompletion.remaining > 0" class="completion-hint">还剩 {{ profileCompletion.remaining }}
+          项未完成</span>
+      </div>
+      <div v-else-if="isCurrentUser && profileCompletion?.isComplete" class="completion-banner completed">
+        <span v-if="profileCompletion?.claimed">✅ 资料已全部完善！基本资料奖励已领取 (经验+100, 电力+200)</span>
+        <span v-else>✅ 资料已全部完善！奖励已自动发放</span>
+      </div>
+
       <div class="profile-details">
-        <div class="detail-item">
-          <span class="label">个人签名:</span>
+        <div class="detail-item"
+          :class="{ 'incomplete-field': isCurrentUser && profileCompletion && !profileCompletion.fields?.bio }">
+          <span class="label">个人签名 <span class="required-mark"
+              v-if="isCurrentUser && profileCompletion && !profileCompletion.fields?.bio">*</span>:</span>
           <span class="value">{{ userInfoStore.currentUser.bio || '这个人很懒，什么都没写~' }}</span>
         </div>
-        <div class="detail-item">
-          <span class="label">出生日期:</span>
+        <div class="detail-item"
+          :class="{ 'incomplete-field': isCurrentUser && profileCompletion && !profileCompletion.fields?.birthday }">
+          <span class="label">出生日期 <span class="required-mark"
+              v-if="isCurrentUser && profileCompletion && !profileCompletion.fields?.birthday">*</span>:</span>
           <span class="value">{{ userInfoStore.currentUser.birthday?.substring(5, 10) || '未填写' }}</span>
         </div>
-        <div class="detail-item">
-          <span class="label">兴趣爱好:</span>
+        <div class="detail-item"
+          :class="{ 'incomplete-field': isCurrentUser && profileCompletion && !profileCompletion.fields?.hobbies }">
+          <span class="label">兴趣爱好 <span class="required-mark"
+              v-if="isCurrentUser && profileCompletion && !profileCompletion.fields?.hobbies">*</span>:</span>
           <span class="value">{{ userInfoStore.currentUser.hobbies || '未填写' }}</span>
         </div>
-        <div class="detail-item">
-          <span class="label">大好物:</span>
+        <div class="detail-item"
+          :class="{ 'incomplete-field': isCurrentUser && profileCompletion && !profileCompletion.fields?.favoriteThings }">
+          <span class="label">大好物 <span class="required-mark"
+              v-if="isCurrentUser && profileCompletion && !profileCompletion.fields?.favoriteThings">*</span>:</span>
           <span class="value">{{ userInfoStore.currentUser.favoriteThings || '未填写' }}</span>
         </div>
-        <div class="detail-item">
-          <span class="label">血型:</span>
+        <div class="detail-item"
+          :class="{ 'incomplete-field': isCurrentUser && profileCompletion && !profileCompletion.fields?.bloodType }">
+          <span class="label">血型 <span class="required-mark"
+              v-if="isCurrentUser && profileCompletion && !profileCompletion.fields?.bloodType">*</span>:</span>
           <span class="value">{{ userInfoStore.currentUser.bloodType || '未填写' }}</span>
         </div>
-        <div class="detail-item">
-          <span class="label">星座:</span>
+        <div class="detail-item"
+          :class="{ 'incomplete-field': isCurrentUser && profileCompletion && !profileCompletion.fields?.constellation }">
+          <span class="label">星座 <span class="required-mark"
+              v-if="isCurrentUser && profileCompletion && !profileCompletion.fields?.constellation">*</span>:</span>
           <span class="value">{{ userInfoStore.currentUser.constellation || '未填写' }}</span>
         </div>
         <div class="detail-item">
@@ -185,16 +215,215 @@
     <el-button class="cancelBtn" @click="cancelForm()">取消</el-button>
   </el-form>
 
+  <!-- 系统详情弹窗 -->
+  <el-dialog v-model="showDetailModal" title="📊 系统详情" width="75%" top="5vh">
+    <el-tabs type="border-card">
+      <el-tab-pane label="等级经验表">
+        <table class="config-table">
+          <thead>
+            <tr>
+              <th>等级</th>
+              <th>所需累计经验</th>
+              <th>特权</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(exp, level) in configInfo?.levelExpMap" :key="level">
+              <td>Lv.{{ level }}</td>
+              <td>{{ exp }}</td>
+              <td>{{ (configInfo?.levelPrivileges[level] || []).join('、') }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </el-tab-pane>
+      <el-tab-pane label="经验值配置">
+        <table class="config-table">
+          <thead>
+            <tr>
+              <th>行为</th>
+              <th>基础经验</th>
+              <th>每日上限</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(detail, key) in configInfo?.expActions" :key="key">
+              <td>{{ detail.name }}</td>
+              <td>+{{ detail.baseExp }}</td>
+              <td>{{ detail.dailyLimit === 0 ? '无限' : detail.dailyLimit === -1 ? '仅有一次' : detail.dailyLimit + '次' }}</td>
+              <td>{{ featureStatusText(key) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </el-tab-pane>
+      <el-tab-pane label="电力值配置">
+        <table class="config-table coin-table">
+          <thead>
+            <tr>
+              <th>行为</th>
+              <th>基础电力</th>
+              <th>每日上限</th>
+              <th>当前进度</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(detail, key) in configInfo?.coinActions" :key="key"
+              :class="{ 'limit-reached': isDailyLimitReached(key, detail.dailyLimit), 'has-progress': getTodayCount(key) > 0 }">
+              <td><span class="action-name">{{ detail.name }}</span></td>
+              <td class="coin-val">+{{ detail.baseCoin }}⚡️</td>
+              <td>{{ detail.dailyLimit === 0 ? '无限' : detail.dailyLimit === -1 ? '仅有一次' : detail.dailyLimit + '次' }}</td>
+              <td class="progress-cell">
+                <template v-if="detail.dailyLimit > 0">
+                  <span class="progress-text" :class="{ 'progress-full': getTodayCount(key) >= detail.dailyLimit }">
+                    {{ getTodayCount(key) }}/{{ detail.dailyLimit }}
+                  </span>
+                  <span v-if="getTodayCount(key) >= detail.dailyLimit" class="limit-tag">已完成每日限额</span>
+                </template>
+                <span v-else class="progress-text">—</span>
+              </td>
+              <td>{{ featureStatusText(key) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="download-cost-info">
+          <p>🖼️ 图片下载消耗（新作品3天内）：{{ configInfo?.imageDownloadCost || 20 }}⚡️/次</p>
+          <p>🎬 视频下载消耗：{{ configInfo?.videoDownloadCost }}⚡️/次</p>
+          <p class="vip-free-hint">VIP用户免费下载</p>
+          <p class="revenue-hint">💡 下载收益规则：消费电力的等额电力将奖励给资源上传者（自己下载自己的作品除外），并发送系统通知</p>
+        </div>
+      </el-tab-pane>
+      <el-tab-pane label="上传限制">
+        <table class="config-table">
+          <thead>
+            <tr>
+              <th>用户类型</th>
+              <th>每日上传上限</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>普通用户</td>
+              <td>{{ configInfo?.uploadLimits?.normal }}次</td>
+            </tr>
+            <tr>
+              <td>月度VIP</td>
+              <td>{{ configInfo?.uploadLimits?.vipMonthly }}次</td>
+            </tr>
+            <tr>
+              <td>季度VIP</td>
+              <td>{{ configInfo?.uploadLimits?.vipQuarterly }}次</td>
+            </tr>
+            <tr>
+              <td>年度VIP</td>
+              <td>{{ configInfo?.uploadLimits?.vipYearly }}次</td>
+            </tr>
+            <tr>
+              <td>终身VIP</td>
+              <td>无限</td>
+            </tr>
+          </tbody>
+        </table>
+        <p style="margin-top:10px;">VIP经验加成：{{ configInfo?.vipExpMultiplier }}x</p>
+      </el-tab-pane>
+      <el-tab-pane label="群聊限制">
+        <p>普通用户最多创建 {{ configInfo?.groupLimits?.maxGroupsNormal }} 个群</p>
+        <p>VIP用户最多创建 {{ configInfo?.groupLimits?.maxGroupsVip }} 个群</p>
+        <p>群最大成员数：{{ configInfo?.groupLimits?.groupMaxMembers }} 人</p>
+      </el-tab-pane>
+      <el-tab-pane label="头像框">
+        <p>7级专属「水墨丹青」头像框：</p>
+        <img v-if="configInfo?.rainbowFrameUrl" :src="configInfo.rainbowFrameUrl"
+          style="width:100px;height:100px;border-radius:50%;" />
+      </el-tab-pane>
+    </el-tabs>
+  </el-dialog>
+
+  <!-- 电力记录弹窗 -->
+  <el-dialog v-model="showCoinHistory" title="⚡️ 电力流水记录" width="65%" top="5vh">
+    <el-table :data="coinRecords" stripe max-height="400" style="width:100%;font-size:13px">
+      <el-table-column prop="id" label="ID" width="60" />
+      <el-table-column label="类型" width="80">
+        <template #default="{ row }">
+          <span :class="row.transactionType === 'earn' ? 'coin-earn' : 'coin-spend'">
+            {{ row.transactionType === 'earn' ? '赚取' : row.transactionType === 'spend' ? '消费' : '奖励' }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column label="金额" width="100">
+        <template #default="{ row }">
+          <span :class="row.amount >= 0 ? 'coin-earn' : 'coin-spend'">
+            {{ row.amount >= 0 ? '+' : '' }}{{ row.amount }}⚡️
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="balanceAfter" label="余额" width="100">
+        <template #default="{ row }">{{ row.balanceAfter }}⚡️</template>
+      </el-table-column>
+      <el-table-column prop="businessType" label="业务类型" width="110">
+        <template #default="{ row }">
+          {{ businessLabel(row.businessType) }}
+        </template>
+      </el-table-column>
+      <el-table-column prop="description" label="描述" min-width="180" show-overflow-tooltip />
+      <el-table-column prop="createTime" label="时间" width="160" />
+    </el-table>
+    <template #footer>
+      <el-button @click="showCoinHistory = false">关闭</el-button>
+    </template>
+  </el-dialog>
+
+  <!-- 每日经验/积分统计弹窗 -->
+  <el-dialog v-model="showDailyStats" title="📊 每日经验/积分统计" width="55%" top="8vh">
+    <el-table :data="dailyStatsList" stripe max-height="380" style="width:100%;font-size:13px">
+      <el-table-column label="行为" width="130">
+        <template #default="{ row }">{{ actionLabel(row.actionType) }}</template>
+      </el-table-column>
+      <el-table-column label="次数" width="80" align="center">
+        <template #default="{ row }">
+          <span :class="row.dailyLimit > 0 && row.expCount >= row.dailyLimit ? 'full-text' : ''">
+            {{ row.expCount }}{{ row.dailyLimit > 0 ? '/' + row.dailyLimit : '' }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column label="基础经验" width="80" align="center">
+        <template #default="{ row }">+{{ row.baseExp || 0 }}</template>
+      </el-table-column>
+      <el-table-column label="总经验" width="90" align="center">
+        <template #default="{ row }" v-slot="{ row }">{{ row.totalExp || 0 }}</template>
+      </el-table-column>
+      <el-table-column label="基础电力" width="80" align="center">
+        <template #default="{ row }">+{{ row.baseCoin || 0 }}⚡️</template>
+      </el-table-column>
+      <el-table-column label="总电力" width="90" align="center">
+        <template #default="{ row }">{{ row.totalCoin || 0 }}⚡️</template>
+      </el-table-column>
+      <el-table-column label="状态" width="90">
+        <template #default="{ row }">
+          <span v-if="row.dailyLimit > 0 && row.coinCount >= row.dailyLimit" class="full-text">已达上限</span>
+          <span v-else-if="row.expCount > 0" class="active-text">进行中</span>
+          <span v-else class="idle-text">未开始</span>
+        </template>
+      </el-table-column>
+    </el-table>
+    <div v-if="dailyStatsList.length === 0" style="text-align:center;color:#999;padding:30px;">今日暂无数据，快去参与互动吧~</div>
+    <template #footer><el-button @click="showDailyStats = false">关闭</el-button></template>
+  </el-dialog>
+
+  <!-- 电力获得提示 -->
+  <CoinToast />
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useUserInfoStore } from '@/stores/userInfo.js'
+import request from '@/utils/requests'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { updateUserInfoService } from '@/api/user.js'
+import { updateUserInfoService, getConfigInfoService, getProfileCompletionService, claimProfileCompletionRewardService, getTodayActionCounts, getTodayDailyStats } from '@/api/user.js'
 import { getAllFramesWithStatus, changeAvatarFrame, unlockAvatarFrame } from '@/api/avatarFrame'
+import CoinToast from '@/components/CoinToast.vue'
+import { useGlobalCoinToast } from '@/composables/useCoinToast'
 import FrameCategory from '@/views/FrameCategory.vue'
-import { getCurrentFrame } from '@/api/avatarFrame'
 import { toChineseLocation } from '@/utils/locationMap'
 
 
@@ -218,6 +447,49 @@ const showFrameSelector = ref(false)
 const currentFrame = ref(null)
 const allFrames = ref([])
 
+// 系统详情弹窗状态
+const showDetailModal = ref(false)
+const configInfo = ref(null)
+const todayCounts = ref({})
+const profileCompletion = ref(null)
+const coinToast = useGlobalCoinToast()
+
+// 电力流水记录
+const showCoinHistory = ref(false)
+const coinRecords = ref([])
+const openCoinHistory = async () => {
+  showCoinHistory.value = true
+  try {
+    const res = await request.get('/user/points/records', { params: { page: 1, size: 100 } })
+    if (res.code === 0) {
+      coinRecords.value = Array.isArray(res.data) ? res.data : (res.data?.list || res.data?.records || [])
+    }
+  } catch (e) { /* ignore */ }
+}
+const businessLabel = (type) => {
+  const map = { download: '下载', download_revenue: '下载收益', upload: '上传', like_sended: '点赞',
+    comment: '评论', share: '分享', watch_video: '看视频', daily_login: '登录', complete_profile: '完善资料',
+    invite: '邀请', vip_purchase: 'VIP购买', comment_like: '点赞评论', chat_message: '聊天消息' }
+  return map[type] || type || '—'
+}
+
+// 每日经验/积分统计
+const showDailyStats = ref(false)
+const dailyStatsList = ref([])
+const openDailyStats = async () => {
+  showDailyStats.value = true
+  try {
+    const res = await getTodayDailyStats()
+    if (res.code === 0) dailyStatsList.value = res.data || []
+  } catch (e) { /* ignore */ }
+}
+const actionLabel = (type) => {
+  const map = { upload: '上传作品', like_sended: '主动点赞', comment: '发表评论', daily_login: '每日登录',
+    share: '分享作品', watch_video: '观看视频', complete_profile: '完善资料', invite: '邀请好友', vip_purchase: '购买VIP',
+    comment_like: '点赞评论', chat_message: '聊天消息' }
+  return map[type] || type || '—'
+}
+
 // 分类后的头像框
 const categorizedFrames = computed(() => {
   return {
@@ -231,32 +503,23 @@ const categorizedFrames = computed(() => {
 })
 
 //判断用户有没有达到解锁头像框的条件
-const canUnlockFrame = (frame) => {
-  if (frame.requiredLevel <= userInfoStore.currentUser?.level) {
-    return true
-  }
-  if (frame.requiredVipType <= userInfoStore.currentUser?.vipType) {
-    return true
-  }
-  if (frame.requiredDays <= userInfoStore.currentUser?.loginDays) {
-    return true
-  }
-  return false
-}
-
-// 解锁头像框
-const unlockFrame = async (frame) => {
+// 解锁头像框（FrameCategory 组件 emit 触发）
+const handleUnlockFrame = async (frame) => {
   try {
-    if (!canUnlockFrame(frame)) return
     const res = await unlockAvatarFrame(frame.id)
     if (res.code === 0) {
-      console.log("解锁了新头像框");
-      await loadAllFrames() // 刷新列表
+      await loadAllFrames()
+      // 同步更新 store 中的 avatarFrame
+      const usingFrame = allFrames.value.find(f => f.isUsing)
+      if (usingFrame) {
+        userInfoStore.currentUser.avatarFrame = usingFrame.url
+      }
+      ElMessage.success('头像框解锁成功')
     } else {
-      console.log("解锁失败");
+      ElMessage.error(res.msg || '解锁失败')
     }
   } catch (error) {
-    console.log("解锁失败");
+    ElMessage.error('解锁失败')
   }
 }
 
@@ -286,6 +549,7 @@ const selectFrame = async (frame) => {
   try {
     await changeAvatarFrame(frame.id)
     currentFrame.value = frame.url
+    userInfoStore.currentUser.avatarFrame = frame.url
     showFrameSelector.value = false
     ElMessage.success('头像框更换成功')
     await loadAllFrames() // 刷新列表
@@ -309,21 +573,15 @@ const getUnlockRequirement = (frame) => {
   return `解锁条件: ${requirements.join(' 或 ')}`
 }
 
-// 从本地存储获取头像框
-const avatarFrame = ref(null);
-// 从接口获取用户头像框
-const fetchAvatarFrame = async () => {
-  try {
-    const response = await getCurrentFrame()
-    avatarFrame.value = response.data.url
-  } catch (error) {
-    console.error('Failed to fetch avatar frame:', error)
-  }
-}
-
 onMounted(() => {
   loadAllFrames()
-  fetchAvatarFrame();
+})
+
+onUnmounted(() => {
+  if (todayCountsTimer) {
+    clearInterval(todayCountsTimer)
+    todayCountsTimer = null
+  }
 })
 
 // 等级经验映射表
@@ -426,6 +684,86 @@ const friendButtonText = computed(() => {
   }
 })
 
+// 进度轮询定时器
+let todayCountsTimer = null
+const POLL_INTERVAL = 8000 // 8秒刷新一次
+
+const fetchTodayCountsData = async () => {
+  try {
+    const res = await getTodayActionCounts()
+    if (res.code === 0) todayCounts.value = res.data || {}
+  } catch (e) { /* ignore */ }
+}
+
+/** 打开系统详情弹窗 */
+const openDetailModal = async () => {
+  showDetailModal.value = true
+  if (!configInfo.value) {
+    try {
+      const res = await getConfigInfoService()
+      if (res.code === 0) configInfo.value = res.data
+    } catch (e) { /* ignore */ }
+  }
+  fetchTodayCountsData()
+  // 弹窗打开期间定时轮询进度数据
+  if (todayCountsTimer) clearInterval(todayCountsTimer)
+  todayCountsTimer = setInterval(fetchTodayCountsData, POLL_INTERVAL)
+}
+
+// 弹窗关闭时停止轮询
+watch(showDetailModal, (val) => {
+  if (!val && todayCountsTimer) {
+    clearInterval(todayCountsTimer)
+    todayCountsTimer = null
+  }
+})
+
+/** 获取今日某行为的执行次数 */
+const getTodayCount = (key) => todayCounts.value?.[key] || 0
+
+/** 判断是否达到每日上限 */
+const isDailyLimitReached = (key, limit) => limit > 0 && (todayCounts.value?.[key] || 0) >= limit
+
+/** 功能状态文本 */
+const featureStatusText = (key) => {
+  const status = configInfo.value?.featureStatus
+  if (!status) return ''
+  if (key === 'invite' || key === 'vip_purchase') {
+    return status[key] === false ? '暂不支持该功能' : '已开放'
+  }
+  return '已开放'
+}
+
+/** 获取资料完善度 */
+const fetchProfileCompletion = async () => {
+  try {
+    const res = await getProfileCompletionService()
+    if (res.code === 0) {
+      profileCompletion.value = res.data
+      // 仅当资料完整且从未领取过时自动领取奖励
+      if (res.data.isComplete && !res.data.claimed) {
+        claimCompletionReward()
+      }
+    }
+  } catch (e) { console.error('获取资料完善度失败:', e) }
+}
+
+/** 领取资料完善奖励 */
+const claimCompletionReward = async () => {
+  try {
+    const res = await claimProfileCompletionRewardService()
+    if (res.code === 0 && res.data) {
+      coinToast.show(res.data.coinAwarded, res.data.message)
+      // 更新本地领取状态，避免重复展示未领取状态
+      if (profileCompletion.value) {
+        profileCompletion.value.claimed = true
+      }
+    } else {
+      console.error('领取奖励失败:', res.msg)
+    }
+  } catch (e) { console.error('领取奖励请求异常:', e) }
+}
+
 const handleFriendAction = () => {
   if (!props.userData?.id) return
 
@@ -455,17 +793,18 @@ const submitForm = async () => {
   await userInfoFormRef.value.validate()
   //调用接口更新用户信息
   // 示例：检查数据
-  console.log('提交的数据:', userInfo.value);
   try {
     // userInfo.value.status = "active"
     let result = await updateUserInfoService(userInfo.value)
     // 示例：检查数据
-    console.log('提交的数据:', userInfo.value);
     if (result.code === 0) {
       ElMessage.success(result.msg ? result.msg : '更新成功')
       //修改pinia中的currentUser
       userInfoStore.setInfo(userInfo.value)
       showUserInfoForm.value = false
+      //如果用户未完善资料，刷新资料完善度并自动领取奖励
+        fetchProfileCompletion()
+      
     } else {
       ElMessage.error(result.msg ? result.msg : '更新失败')
     }
@@ -894,4 +1233,202 @@ p {
   background-color: #ff69b4;
   color: white;
 }
+
+/* 详情按钮 */
+.detail-btn {
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  color: white;
+  border: none;
+  border-radius: 12px;
+  padding: 2px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  margin-left: 8px;
+  vertical-align: middle;
+  transition: transform 0.2s;
+}
+
+.detail-btn:hover {
+  transform: scale(1.08);
+}
+
+/* 资料完善度横幅 */
+.completion-banner {
+  background: linear-gradient(135deg, #fff7e6, #ffe7ba);
+  border: 1px solid #ffd591;
+  border-radius: 10px;
+  padding: 12px 20px;
+  margin: 12px 0;
+}
+
+.completion-banner.completed {
+  background: linear-gradient(135deg, #f6ffed, #d9f7be);
+  border-color: #b7eb8f;
+}
+
+.completion-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.completion-title {
+  font-weight: bold;
+  color: #d46b08;
+}
+
+.completion-text {
+  color: #555;
+  font-size: 14px;
+}
+
+.completion-pct {
+  color: #fa8c16;
+  font-weight: bold;
+}
+
+.completion-bar {
+  height: 6px;
+  background: #ffe7ba;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.completion-progress {
+  height: 100%;
+  background: linear-gradient(90deg, #fa8c16, #faad14);
+  border-radius: 3px;
+  transition: width 0.6s;
+}
+
+.completion-hint {
+  font-size: 12px;
+  color: #999;
+}
+
+/* 未完成字段高亮 */
+.incomplete-field .label {
+  color: #fa8c16;
+}
+
+.required-mark {
+  color: #ff4d4f;
+  font-weight: bold;
+  margin-left: 2px;
+}
+
+/* 系统详情配置表格 */
+.config-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.config-table th {
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  color: white;
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 2px solid #5a6fd6;
+  font-weight: 600;
+}
+
+.config-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.config-table tbody tr:hover {
+  background: #f5f0ff;
+}
+
+.config-table .coin-val {
+  color: #1890ff;
+  font-weight: bold;
+}
+
+.config-table .action-name {
+  color: #333;
+  font-weight: 500;
+}
+
+/* 进度相关样式 */
+.progress-cell {
+  text-align: center;
+}
+
+.progress-text {
+  font-weight: 600;
+  color: #52c41a;
+}
+
+.progress-text.progress-full {
+  color: #ff4d4f;
+}
+
+.limit-tag {
+  font-size: 11px;
+  color: #ff4d4f;
+  margin-left: 6px;
+  font-style: italic;
+}
+
+.has-progress td {
+  background: #f6ffed;
+}
+
+.limit-reached td {
+  background: #fff2f0;
+}
+
+/* 下载消耗信息 */
+.download-cost-info {
+  margin-top: 16px;
+  padding: 12px 16px;
+  background: linear-gradient(135deg, #fff7e6, #fff2f0);
+  border: 1px solid #ffd591;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.download-cost-info p {
+  margin: 4px 0;
+  color: #d46b08;
+}
+
+.download-cost-info .vip-free-hint {
+  color: #52c41a;
+  font-weight: bold;
+  font-style: italic;
+}
+
+.revenue-hint {
+  color: #1890ff !important;
+  font-style: italic;
+  font-weight: 500;
+}
+
+/* 电力记录按钮 */
+.coin-history-btn {
+  background: none;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 1px 5px;
+  margin-left: 4px;
+  opacity: 0.6;
+  transition: opacity 0.2s;
+}
+.coin-history-btn:hover { opacity: 1; background: #f0f0f0; }
+
+/* 电力记录表格颜色 */
+.coin-earn { color: #52c41a; font-weight: 600; }
+.coin-spend { color: #ff4d4f; font-weight: 600; }
+
+/* 每日统计 */
+.full-text { color: #ff4d4f; font-weight: 600; }
+.active-text { color: #52c41a; font-weight: 500; }
+.idle-text { color: #999; }
 </style>

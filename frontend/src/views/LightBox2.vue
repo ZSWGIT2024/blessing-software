@@ -1,71 +1,98 @@
 <template>
   <transition name="fade">
-    <div v-if="isVisible" class="lightbox" @click.self="close">
+    <div v-if="isVisible" class="lightbox">
       <div class="lightbox-content">
         <button class="close-btn" @click="close" aria-label="Close lightbox">&times;</button>
 
+        <!-- 缩放工具栏 -->
+        <div class="zoom-toolbar">
+          <button class="zoom-btn" @click="zoomOut" title="缩小">−</button>
+          <span class="zoom-level">{{ zoomPercent }}%</span>
+          <button class="zoom-btn" @click="zoomIn" title="放大">+</button>
+          <button class="zoom-btn zoom-reset" @click="reset" title="重置">1:1</button>
+        </div>
+
         <div class="lightbox-body">
-          <img v-if="mediaType === 'image'" :src="currentMedia.url" :alt="currentMedia.alt || 'Enlarged media'" @load="handleLoad" />
+          <div v-if="mediaType === 'image'" class="image-zoom-container"
+            @wheel="onWheel" @mousedown="onMouseDown" @mousemove="onMouseMove"
+            @mouseup="onMouseUp" @mouseleave="onMouseUp" @dblclick="onDblClick">
+            <img :src="currentMedia.url" :alt="currentMedia.alt || 'Enlarged media'" :style="imgStyle" @load="handleLoad" />
+          </div>
 
           <div v-if="showCaption && currentMedia.caption" class="caption">
             {{ currentMedia.caption }}
           </div>
         </div>
 
-        <div v-if="hasMultiple" class="lightbox-controls">
-          <button class="nav-btn prev" @click="prevMedia" :disabled="currentIndex === 0" aria-label="Previous media">&larr;</button>
-          <span class="counter">{{ currentIndex + 1 }} / {{ mediaItems.length }}</span>
-          <button class="nav-btn next" @click="nextMedia" :disabled="currentIndex === mediaItems.length - 1" aria-label="Next media">&rarr;</button>
-        </div>
+        <button v-if="currentIndex > 0" class="nav-button prev-button" @click="prevMedia" aria-label="Previous media">❮</button>
+        <span v-if="hasMultiple" class="nav-counter">{{ currentIndex + 1 }} / {{ mediaItems.length }}</span>
+        <button v-if="currentIndex < mediaItems.length - 1" class="nav-button next-button" @click="nextMedia" aria-label="Next media">❯</button>
 
         <!-- 右上角工具栏 -->
         <div class="toolbar">
-          <!-- <button class="toolbar-btn like-btn" @click="toggleLike" :title="liked ? '取消点赞' : '点赞'">
+          <button class="toolbar-btn like-btn" @click="toggleLike"
+            :disabled="isOwnMedia" :title="isOwnMedia ? '不能给自己的作品点赞' : (liked ? '取消点赞' : '点赞')"
+            :class="{ 'disabled-btn': isOwnMedia }">
             <span class="toolbar-icon" :class="{ 'liked': liked }">❤</span>
             <span class="like-count">{{ likeCount }}</span>
           </button>
           <button class="toolbar-btn fav-btn" @click="toggleFavorite" :title="isFaved ? '取消收藏' : '收藏'">
             <span class="toolbar-icon" :class="{ 'faved': isFaved }">{{ isFaved ? '⭐' : '☆' }}</span>
-          </button> -->
-          <button v-if="currentMedia.userId === userStore.currentUser.id" class="toolbar-btn edit-btn" @click="showEditForm" title="编辑">
+          </button>
+          <button v-if="currentMedia.userId === userStore.currentUser.id" class="toolbar-btn edit-btn"
+            @click="showEditForm" title="编辑">
             <span class="toolbar-icon">✏️</span>
           </button>
-          <a v-if="currentMedia.status === 'active'" :href="currentMedia.url" download class="toolbar-btn download-btn" title="下载">
+          <a v-if="currentMedia.status === 'active'" :href="currentMedia.url" download class="toolbar-btn download-btn"
+            title="下载">
             <span class="toolbar-icon">⬇</span>
           </a>
         </div>
 
-        <!-- 左侧折叠信息面板 -->
-        <div class="side-panel" :class="{ 'is-expanded': panelExpanded }" @mouseenter="panelExpanded = true" @mouseleave="panelExpanded = false">
+        <!-- 左侧折叠信息面板（全高，含评论区，仅点击箭头展开/折叠） -->
+        <div class="side-panel" :class="{ 'is-expanded': panelExpanded }">
+          <div class="panel-body">
+            <div class="panel-info">
+              <p class="title">标题:
+                <span class="title-text">{{ currentMedia.filename || currentMedia.title }}</span>
+              </p>
+              <p class="artist">作者:
+                <span class="artist-name">{{ currentMedia.artist || userStore.currentUser.username }}</span>
+              </p>
+              <p class="description">作品描述:
+                <span class="description-text">{{ currentMedia.description || '暂无描述' }}</span>
+              </p>
+              <button class="detail-toggle-button" @click="showDetails = !showDetails">
+                {{ showDetails ? '收起详情 ▲' : '显示详情 ▼' }}
+              </button>
+              <div v-if="showDetails" class="detail-content">
+                <p>分类: {{ currentMedia.category }}</p>
+                <p>分辨率: {{ ((currentMedia.width !== 0 && currentMedia.width !== undefined) ? currentMedia.width + 'x' + currentMedia.height : '未知') }}</p>
+                <p>文件大小: {{ currentMedia.fileSize || '未知' }}</p>
+                <p>浏览量: {{ currentMedia.viewCount || 0 }}</p>
+                <p>点赞量: {{ currentMedia.likeCount || currentMedia.likes || 0 }}</p>
+                <p>上传时间: {{ currentMedia.uploadTime || currentMedia.year }}</p>
+              </div>
+            </div>
+            <!-- 评论区 -->
+            <div class="panel-comments">
+              <CommentPanel v-if="currentMedia.id" :key="currentMedia.id" :mediaId="currentMedia.id" :media-source="isAI ? 'user_media' : 'submit_media'" />
+            </div>
+          </div>
           <div class="panel-tab" @click="panelExpanded = !panelExpanded">
             <span class="panel-arrow">{{ panelExpanded ? '◁' : '▷' }}</span>
-          </div>
-          <div class="panel-body">
-            <h2>作品标题: {{ currentMedia.filename || currentMedia.title }}</h2>
-            <p class="artist">作者: {{ currentMedia.artist || userStore.currentUser.username }}</p>
-            <p class="description">作品描述: {{ currentMedia.description }}</p>
-            <button v-if="currentMedia.userId === userStore.currentUser.id" class="detail-toggle-button" @click="showDetails = !showDetails">
-              {{ showDetails ? '收起详情' : '显示详情' }}
-            </button>
-            <div v-if="showDetails" class="detail-content">
-              <p class="category">作品分类: {{ currentMedia.category }}</p>
-              <p class="resolution">分辨率: {{ currentMedia.resolution || (currentMedia.width && currentMedia.height ? currentMedia.width + 'x' + currentMedia.height : '') }}</p>
-              <p class="size">文件大小: {{ currentMedia.fileSize }}</p>
-              <p class="views">浏览量: {{ currentMedia.viewCount }}</p>
-              <p class="year">上传时间: {{ currentMedia.uploadTime || currentMedia.year }}</p>
-            </div>
           </div>
         </div>
       </div>
     </div>
   </transition>
   <!-- 编辑表单 -->
-  <div v-if="isEditVisible" class="edit-modal-overlay" @click.self="hideEditForm">
+  <div v-if="isEditVisible" class="edit-modal-overlay">
     <div class="edit-form-container">
       <form class="edit-form" @submit.prevent="updateImage">
         <div class="form-header">
           <h3>编辑作品信息</h3>
-          <button type="button" class="close-edit-btn" @click="hideEditForm">×</button>
+          <button type="button" class="close-edit-btn" @click="handleCloseEdit">×</button>
         </div>
         <div class="form-group">
           <label class="form-label">主题：</label>
@@ -74,7 +101,8 @@
         </div>
         <div class="form-group">
           <label class="form-label">描述：</label>
-          <textarea v-model="description" placeholder="请描述一下你的作品（选填）" class="form-textarea" maxlength="66" rows="3"></textarea>
+          <textarea v-model="description" placeholder="请描述一下你的作品（选填）" class="form-textarea" maxlength="66"
+            rows="3"></textarea>
           <div class="textarea-counter">{{ description.length }}/66</div>
         </div>
         <div class="form-group">
@@ -95,8 +123,11 @@
         </div>
         <div class="form-buttons">
           <button type="submit" class="form-submit" v-if="currentMedia.status === 'active'">保存修改</button>
-          <button type="button" class="form-submit" v-if="currentMedia.status === 'pending' || currentMedia.status === 'hidden'" @click="isTagsVisible = true">查看详情</button>
-          <button type="button" class="form-cancel" @click="hideEditForm" v-if="currentMedia.status === 'active'">取消</button>
+          <button type="button" class="form-submit"
+            v-if="currentMedia.status === 'pending' || currentMedia.status === 'hidden'"
+            @click="isTagsVisible = true">查看详情</button>
+          <button type="button" class="form-cancel" @click="handleCloseEdit"
+            v-if="currentMedia.status === 'active'">取消</button>
           <button type="button" class="form-delete" @click="deleteImage">删除图片</button>
         </div>
       </form>
@@ -107,10 +138,12 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useUserInfoStore } from '@/stores/userInfo'
+import CommentPanel from '@/components/CommentPanel.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { updateMediaService, deleteMediaService, toggleLikeService, incrementMediaViewService, checkMediaLikeStatusService } from '@/api/media'
-import { toggleLikeSubmitService, incrementSubmitViewService, checkSubmitLikeStatusService } from '@/api/submit'
+import { toggleLikeSubmitService, incrementSubmitViewService, checkSubmitLikeStatusService, updateSubmitService, deleteSubmitService } from '@/api/submit'
 import * as favoriteApi from '@/api/favoriteApi'
+import { useImageZoom } from '@/composables/useImageZoom'
 
 const props = defineProps({
   mediaItems: {
@@ -124,10 +157,11 @@ const props = defineProps({
   title: String
 })
 
-const emit = defineEmits(['close', 'update:index', 'like', 'share', 'download'])
+const emit = defineEmits(['close', 'update:index', 'like', 'share', 'download', 'deleted', 'updated'])
 const userStore = useUserInfoStore()
 const isVisible = ref(false)
 const isTagsVisible = ref(false)
+const { scale, zoomPercent, imgStyle, dragging, onWheel, onDblClick, onMouseDown, onMouseMove, onMouseUp, zoomIn, zoomOut, reset } = useImageZoom()
 const currentIndex = ref(props.initialIndex)
 const isLoading = ref(true)
 const showDetails = ref(false)
@@ -148,9 +182,16 @@ const isPublic = ref(true)
 const liked = ref(false)
 const likeCount = ref(0)
 const isFaved = ref(false)
+const isOwnMedia = computed(() => currentMedia.value.userId != null && currentMedia.value.userId === userStore.currentUser?.id)
 
 // 判断是否为AI作品，选择对应的API
-const isAI = computed(() => (currentMedia.value.category || '').includes('AI'))
+// 根据 _src 字段判断来源（优先），其次用 category 是否含 AI
+const isAI = computed(() => {
+  const src = currentMedia.value._src
+  if (src === 'media') return true
+  if (src === 'submit') return false
+  return (currentMedia.value.category || '').includes('（AI）')
+})
 const likeService = computed(() => isAI.value ? toggleLikeService : toggleLikeSubmitService)
 const viewService = computed(() => isAI.value ? incrementMediaViewService : incrementSubmitViewService)
 const likeStatusService = computed(() => isAI.value ? checkMediaLikeStatusService : checkSubmitLikeStatusService)
@@ -164,9 +205,10 @@ const syncCurrentState = async () => {
   isFaved.value = m.favorited || false
   showDetails.value = false
   panelExpanded.value = false
+  reset()
 
   if (!m.id) return
-  const mediaSource = isAI.value ? 'user_media' : 'submit_media'
+  const mediaSource = (currentMedia.value._src === 'media' || (currentMedia.value._src !== 'submit' && (currentMedia.value.category || '').includes('（AI）'))) ? 'user_media' : 'submit_media'
   try {
     const [likeRes, favRes] = await Promise.all([
       likeStatusService.value(m.id, userStore.currentUser.id),
@@ -175,6 +217,13 @@ const syncCurrentState = async () => {
     if (likeRes?.code === 0) liked.value = likeRes.data?.liked || false
     if (favRes?.code === 0) isFaved.value = favRes.data?.favorited || false
   } catch (e) { /* ignore */ }
+}
+
+const formatFileSize = (bytes) => {
+  if (!bytes || bytes === 0) return '未知'
+  if (bytes < 1024) return bytes + ' B'
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB'
+  return (bytes / 1048576).toFixed(1) + ' MB'
 }
 
 // 切换到新图片时同步状态并增加浏览数
@@ -204,7 +253,7 @@ function incrementView() {
     lastViewedId.value = id
     viewService.value(id).then(() => {
       if (m.viewCount != null) m.viewCount++
-    }).catch(() => {})
+    }).catch(() => { })
   }
 }
 
@@ -217,6 +266,28 @@ const showEditForm = () => {
 
 const hideEditForm = () => {
   isEditVisible.value = false
+}
+
+// 检测编辑表单内容是否有变更
+const hasEditChanges = () => {
+  return filename.value !== (currentMedia.value.filename || '') ||
+         description.value !== (currentMedia.value.description || '') ||
+         isPublic.value !== (currentMedia.value.isPublic !== false)
+}
+
+// 关闭编辑窗口，内容有变更时二次确认
+const handleCloseEdit = () => {
+  if (hasEditChanges()) {
+    ElMessageBox.confirm('内容已修改，关闭将丢失所有更改，确定要关闭吗？', '确认关闭', {
+      confirmButtonText: '确定关闭',
+      cancelButtonText: '继续编辑',
+      type: 'warning'
+    }).then(() => {
+      hideEditForm()
+    }).catch(() => {})
+  } else {
+    hideEditForm()
+  }
 }
 
 const updateImage = async () => {
@@ -234,7 +305,8 @@ const updateImage = async () => {
     } else {
       isTagsVisible.value = false
     }
-    const res = await updateMediaService(currentMedia.value.id, updateData)
+    const updateApi = isAI.value ? updateMediaService : updateSubmitService
+    const res = await updateApi(currentMedia.value.id, updateData)
     if (res.code === 0) {
       ElMessage.success('更新成功')
       const m = currentMedia.value
@@ -242,6 +314,7 @@ const updateImage = async () => {
       if (updateData.description) m.description = updateData.description
       if (updateData.isPublic !== undefined) m.isPublic = updateData.isPublic
       hideEditForm()
+      emit('updated', { id: m.id, filename: m.filename, description: m.description, isPublic: m.isPublic })
       emit('close')
     } else {
       ElMessage.error('更新失败')
@@ -257,10 +330,13 @@ const deleteImage = async () => {
     cancelButtonText: '取消',
     type: 'warning'
   }).then(async () => {
-    const res = await deleteMediaService(currentMedia.value.id, currentMedia.value.userId)
+    const deletedId = currentMedia.value.id
+    const deleteApi = isAI.value ? deleteMediaService : deleteSubmitService
+    const res = await deleteApi(deletedId, currentMedia.value.userId)
     if (res.code === 0) {
       ElMessage.success('删除成功')
       hideEditForm()
+      emit('deleted', deletedId)
       emit('close')
     } else {
       ElMessage.error('删除失败')
@@ -271,6 +347,7 @@ const deleteImage = async () => {
 }
 
 const toggleLike = async () => {
+  if (isOwnMedia.value) { ElMessage.warning('不能给自己的作品点赞'); return }
   const m = currentMedia.value
   if (!m?.id) return
   try {
@@ -278,8 +355,11 @@ const toggleLike = async () => {
     if (res?.code === 0) {
       liked.value = !liked.value
       likeCount.value = liked.value ? likeCount.value + 1 : Math.max(0, likeCount.value - 1)
-      if (m.likeCount != null) m.likeCount = likeCount.value
-      if (m.liked != null) m.liked = liked.value
+      m.likeCount = likeCount.value
+      m.liked = liked.value
+      m.likes = likeCount.value
+      // 通知父组件同步状态
+      emit('like-updated', { id: m.id, liked: liked.value, likeCount: likeCount.value })
     }
   } catch (e) {
     ElMessage.error('操作失败')
@@ -290,7 +370,7 @@ const toggleFavorite = async () => {
   const m = currentMedia.value
   if (!m?.id) return
   try {
-    const mediaSource = isAI.value ? 'user_media' : 'submit_media'
+    const mediaSource = (currentMedia.value._src === 'media' || (currentMedia.value._src !== 'submit' && (currentMedia.value.category || '').includes('（AI）'))) ? 'user_media' : 'submit_media'
     const res = await favoriteApi.toggleFavorite({ mediaId: m.id, userId: userStore.currentUser.id, mediaSource })
     if (res.code === 0) {
       isFaved.value = !isFaved.value
@@ -372,31 +452,46 @@ defineExpose({ open, close })
 .lightbox {
   position: fixed;
   top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: rgba(216, 116, 155, 0.6);
-  box-shadow: 0 0 10px rgba(37, 228, 62, 0.8);
-  z-index: 1000;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100vw;
+  height: 95vh;
+  background-color: rgba(0, 0, 0, 0.6);
+  z-index: 5000;
 }
 
 .lightbox-content {
   position: relative;
-  max-width: 100%;
-  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
 .lightbox-body {
   display: flex;
   flex-direction: column;
   align-items: center;
+  flex: 1;
+  min-height: 0;
+}
+
+.image-zoom-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
 }
 
 .lightbox-body img {
-  position: fixed;
-  width: auto;
-  height: 850px;
-  top: 2%;
+  max-width: 90vw;
+  max-height: 80vh;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 .caption {
@@ -408,18 +503,6 @@ defineExpose({ open, close })
   padding: 8px 16px;
   border-radius: 4px;
   max-width: 80%;
-}
-
-.lightbox-controls {
-  position: fixed;
-  bottom: -5px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  background: rgba(90, 74, 74, 0.1);
-  padding: 8px 16px;
-  border-radius: 4px;
 }
 
 .close-btn {
@@ -437,26 +520,98 @@ defineExpose({ open, close })
   color: rgb(252, 48, 241);
 }
 
-.nav-btn {
-  font-family: 'Noto Sans SC', sans-serif;
-  background: rgba(255, 255, 255, 0.0001);
-  border: none;
-  color: rgb(214, 26, 26);
-  padding: 0.5rem 1rem;
-  margin: 0 1rem;
-  border-radius: 4px;
+/* 缩放工具栏 */
+.zoom-toolbar {
+  position: fixed;
+  left: 50%;
+  bottom: 60px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  padding: 6px 14px;
+  z-index: 20;
+}
+
+.zoom-btn {
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  font-size: 16px;
   cursor: pointer;
-  font-size: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
 }
 
-.nav-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.zoom-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
 }
 
-.counter {
-  margin: 0 1rem;
+.zoom-reset {
+  font-size: 11px;
+  width: auto;
+  padding: 0 8px;
+}
+
+.zoom-level {
+  color: #42e9e0;
+  font-size: 13px;
+  font-weight: bold;
+  min-width: 44px;
+  text-align: center;
+  user-select: none;
+}
+
+.nav-button {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  background: rgba(0, 0, 0, 0.5);
+  color: white;
+  border: none;
+  font-size: 70px;
+  width: 50px;
+  height: 100px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.3s;
+  z-index: 10;
+}
+
+.nav-button:hover {
+  background: rgba(30, 209, 125, 0.8);
+}
+
+.prev-button {
+  left: 20px;
+}
+
+.next-button {
+  right: 20px;
+}
+
+.nav-counter {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
   color: rgb(229, 245, 5);
+  font-size: 14px;
+  background: rgba(0, 0, 0, 0.5);
+  padding: 4px 12px;
+  border-radius: 10px;
+  z-index: 10;
 }
 
 /* ===== 右上角工具栏 ===== */
@@ -488,6 +643,14 @@ defineExpose({ open, close })
   background: rgba(14, 216, 206, 0.5);
   transform: scale(1.1);
 }
+.toolbar-btn:disabled, .disabled-btn {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.toolbar-btn:disabled:hover, .disabled-btn:hover {
+  transform: none;
+  background: rgba(0,0,0,0.5);
+}
 
 .toolbar-icon {
   font-size: 20px;
@@ -504,9 +667,17 @@ defineExpose({ open, close })
 }
 
 @keyframes heartBeat {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.3); }
-  100% { transform: scale(1); }
+  0% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.3);
+  }
+
+  100% {
+    transform: scale(1);
+  }
 }
 
 .like-count {
@@ -517,19 +688,19 @@ defineExpose({ open, close })
   text-align: center;
 }
 
-/* ===== 左侧折叠信息面板 ===== */
+/* ===== 左侧折叠信息面板（全高，含评论区） ===== */
 .side-panel {
   position: fixed;
   left: 0;
-  top: 50%;
-  transform: translateY(-50%);
+  top: 3%;
+  bottom: 3%;
   display: flex;
   z-index: 10;
   transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .side-panel:not(.is-expanded) {
-  transform: translateY(-50%) translateX(calc(-100% + 28px));
+  transform: translateX(calc(-100% + 28px));
 }
 
 .panel-tab {
@@ -538,17 +709,17 @@ defineExpose({ open, close })
   justify-content: center;
   width: 28px;
   min-height: 80px;
-  background: rgba(0, 0, 0, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(45, 200, 180, 0.7);
+  border: 2px solid rgba(66, 233, 224, 0.6);
   border-left: none;
-  border-radius: 0 8px 8px 0;
+  border-radius: 8px 0 0 8px;
   cursor: pointer;
   flex-shrink: 0;
   transition: background 0.3s;
 }
 
 .panel-tab:hover {
-  background: rgba(45, 200, 180, 0.5);
+  background: rgba(66, 233, 224, 0.8);
 }
 
 .panel-arrow {
@@ -558,44 +729,76 @@ defineExpose({ open, close })
 }
 
 .panel-body {
-  background: rgba(0, 0, 0, 0.75);
+  display: flex;
+  flex-direction: column;
+  background: rgba(0, 0, 0, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-left: none;
   border-radius: 0 12px 12px 0;
-  padding: 20px 24px;
-  width: 280px;
-  max-height: 80vh;
-  overflow-y: auto;
-  color: rgb(66, 206, 199);
-  font-family: 'Courier New', Courier, monospace;
-  font-size: 14px;
+  width: 340px;
+  height: 100%;
+  overflow: hidden;
   backdrop-filter: blur(8px);
 }
 
-.panel-body h2 {
-  font-size: 16px;
-  margin: 0 0 8px 0;
+.panel-info {
+  flex-shrink: 0;
+  padding: 16px 20px 8px;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+}
+
+.panel-info .title {
+  color: #c01f50;
+  font-size: 15px;
+  font-weight: bold;
+  margin: 0 0 4px 0;
+  font-family: 'Courier New', Courier, monospace;
+}
+
+.title-text {
+  font-size: 15px;
+  margin: 0 0 6px 0;
   color: #42e9e0;
+  font-family: 'Courier New', Courier, monospace;
 }
 
-.panel-body .artist {
-  color: #e963c1;
-  margin: 0 0 8px 0;
+.panel-info .artist {
+  color: #c01f50;
+  margin: 0 0 4px 0;
+  font-size: 13px;
 }
 
-.panel-body .description {
-  color: #bbb;
-  margin: 0 0 10px 0;
+.artist-name {
+  color: #d62d81;
+  font-size: 13px;
+  font-weight: bold;
+  margin-left: 4px;
+  cursor: pointer;
+}
+
+.artist-name:hover {
+  text-decoration: underline;
+}
+
+.panel-info .description {
+  color: #d42020;
+  margin: 0 0 6px 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.description-text {
+  color: #b3d617;
 }
 
 .detail-toggle-button {
   background: rgba(255, 255, 255, 0.15);
   color: rgb(67, 195, 218);
   border: 1px solid rgba(255, 255, 255, 0.3);
-  padding: 4px 12px;
+  padding: 3px 10px;
   border-radius: 8px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12px;
   transition: all 0.3s ease;
 }
 
@@ -604,18 +807,27 @@ defineExpose({ open, close })
 }
 
 .detail-content {
-  margin-top: 10px;
-  padding: 10px;
+  margin-top: 6px;
+  padding: 8px;
   background: rgba(255, 255, 255, 0.08);
   border-radius: 6px;
   border-left: 3px solid #007bff;
   animation: fadeIn 0.3s ease;
+  font-size: 12px;
 }
 
 .detail-content p {
-  margin: 4px 0;
-  font-size: 13px;
+  margin: 3px 0;
+  font-size: 12px;
   color: #ccc;
+}
+
+.panel-comments {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 @keyframes fadeIn {
@@ -650,7 +862,7 @@ defineExpose({ open, close })
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 2000;
+  z-index: 5000;
 }
 
 .edit-form-container {

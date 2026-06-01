@@ -6,6 +6,10 @@
         <div v-if="artwork.category.includes('AI')" class="ai-tag">
           <span>AI</span>
         </div>
+        <!-- 分享按钮（右上角） -->
+        <div v-if="!artwork.local" class="share-tag" @click.stop="openShare" title="分享作品">
+          <span>📤</span>
+        </div>
         <img :src="artwork.mediaType === 'video' ? artwork.thumbnailPath : artwork.image" :alt="artwork.title"
           class="art-image" :class="{ 'blur-image': artwork.status === 'pending' }">
         <div class="view-count-badge" v-if="artwork.viewCount != null">
@@ -33,8 +37,8 @@
         <span class="art-year">{{ artwork.year }}</span>
       </div>
       <div v-if="artwork.status === 'active'" class="like-container">
-        <span @click.stop="toggleLike" class="like-icon" :class="{ 'liked': liked }"
-          :title="liked ? '取消喜欢' : '喜欢'">❤</span>
+        <span @click.stop="toggleLike" class="like-icon" :class="{ 'liked': liked, 'disabled': isOwnMedia }"
+          :title="isOwnMedia ? '不能给自己的作品点赞' : (liked ? '取消喜欢' : '喜欢')">❤</span>
         <span class="like-count" title="点赞数">{{ formattedLikeCount }}</span>
         <span @click.stop="toggleFavorite" class="fav-icon" :class="{ 'faved': isFaved }"
           :title="isFaved ? '取消收藏' : '收藏'">{{ isFaved ? '⭐' : '☆' }}</span>
@@ -48,26 +52,55 @@
       </div>
     </div>
   </div>
+  <ShareModal v-if="showShareModal" :media="artwork" @close="showShareModal = false" @shared="showShareModal = false" />
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useUserInfoStore } from '@/stores/userInfo'
 import { toggleLikeService } from '@/api/media'
 import { toggleLikeSubmitService } from '@/api/submit'
 import * as favoriteApi from '@/api/favoriteApi'
 import { ElMessage } from 'element-plus'
+import { useGlobalCoinToast } from '@/composables/useCoinToast'
+import ShareModal from '@/components/ShareModal.vue'
 
 const props = defineProps({ artwork: { type: Object, required: true } })
 const userStore = useUserInfoStore()
+const coinToast = useGlobalCoinToast()
 const liked = ref(props.artwork.liked)
 const likes = ref(props.artwork.likes || props.artwork.likeCount || 0)
 const isFaved = ref(props.artwork.favorited || false)
+const showShareModal = ref(false)
+const openShare = () => { showShareModal.value = true }
 
-const mediaSource = computed(() => (props.artwork.category || '').includes('AI') ? 'user_media' : 'submit_media')
+watch(() => props.artwork, (newVal) => {
+  if (newVal) {
+    liked.value = newVal.liked || false
+    likes.value = newVal.likes || newVal.likeCount || 0
+    isFaved.value = newVal.favorited || false
+  }
+}, { deep: true })
 
-const emit = defineEmits(['click'])
+/** 当前用户是否为作品所有者（不能给自己点赞） */
+const isOwnMedia = computed(() => {
+  return props.artwork.userId != null && props.artwork.userId === userStore.currentUser?.id
+})
+
+const mediaSource = computed(() => {
+  const src = props.artwork._src
+  if (src === 'media') return 'user_media'
+  if (src === 'submit') return 'submit_media'
+  return (props.artwork.category || '').includes('（AI）') ? 'user_media' : 'submit_media'
+})
+
+const emit = defineEmits(['click', 'like-updated'])
 const toggleLike = async () => {
+   // 不能给自己的作品点赞
+  if (isOwnMedia.value) {
+    ElMessage.warning('不能给自己的作品点赞')
+    return
+  }
    // 如果作品状态为'pending'，则显示警告消息并返回
   if (props.artwork.status === 'pending') {
     ElMessage.warning('该作品正在审核中，暂时无法点赞')
@@ -75,11 +108,18 @@ const toggleLike = async () => {
   }
   try {
     if (!props.artwork?.id) throw new Error('缺少必要信息')
-    const service = (props.artwork.category || '').includes('AI') ? toggleLikeService : toggleLikeSubmitService
+    const isAI = props.artwork._src === 'media' || (props.artwork._src !== 'submit' && (props.artwork.category || '').includes('（AI）'))
+    const service = isAI ? toggleLikeService : toggleLikeSubmitService
     const response = await service(props.artwork.id, userStore.currentUser.id)
     if (response?.code === 0) {
       liked.value = !liked.value
       likes.value = liked.value ? likes.value + 1 : Math.max(0, likes.value - 1)
+      if (liked.value) coinToast.show(2, '点赞作品 +2⚡️')
+      // 同步更新父组件数据，确保父组件列表中 likeCount/liked 刷新
+      if (props.artwork.likes !== undefined) props.artwork.likes = likes.value
+      if (props.artwork.likeCount !== undefined) props.artwork.likeCount = likes.value
+      if (props.artwork.liked !== undefined) props.artwork.liked = liked.value
+      emit('like-updated', { id: props.artwork.id, liked: liked.value, likeCount: likes.value })
     } else throw new Error(response?.msg || '操作失败')
   } catch (error) {
     ElMessage.error(error.message || '操作失败')
@@ -192,6 +232,26 @@ const handleClick = (artwork) => {
   padding: 6px 10px;
   border-radius: 4px;
   font-size: 12px;
+}
+
+/* 分享按钮（右上角） */
+.share-tag {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background-color: rgba(102, 126, 234, 0.85);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  color: white;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 14px;
+  cursor: pointer;
+  z-index: 5;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.share-tag:hover {
+  transform: scale(1.15);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.6);
 }
 
 .view-count-badge {
@@ -349,7 +409,7 @@ const handleClick = (artwork) => {
   font-weight: bold;
   font-family: 'Courier New', Courier, monospace;
   font-style: italic;
-  color: #1511ee;
+  color: #03c263;
 }
 
 .like-container {
@@ -371,6 +431,12 @@ const handleClick = (artwork) => {
 
 .like-icon.liked {
   color: #f00;
+}
+
+.like-icon.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 .like-count {

@@ -51,12 +51,9 @@ public interface CommentLikeMapper {
     /**
      * 批量查询用户是否点赞了评论
      */
-    @Select("<script>" +
-            "SELECT comment_id FROM comment_like WHERE user_id = #{userId} AND comment_id IN " +
-            "<foreach collection='commentIds' item='commentId' open='(' separator=',' close=')'>" +
-            "   #{commentId}" +
-            "</foreach>" +
-            "</script>")
+    /**
+     * 批量查询用户是否点赞了评论 —— XML: CommentLikeMapper.xml
+     */
     List<Integer> findLikedCommentIds(@Param("userId") Integer userId,
                                       @Param("commentIds") List<Integer> commentIds);
 }

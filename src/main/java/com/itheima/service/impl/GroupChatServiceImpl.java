@@ -6,7 +6,9 @@ import com.itheima.dto.*;
 import com.itheima.mapper.*;
 import com.itheima.pojo.*;
 import com.itheima.pojo.User;
+import com.itheima.service.ExpService;
 import com.itheima.service.GroupChatService;
+import com.itheima.service.RateLimitService;
 import com.itheima.utils.RedisUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -59,6 +61,8 @@ public class GroupChatServiceImpl implements GroupChatService {
     private final GroupCacheService groupCacheService;
     private final RedisUtil redisUtil;
     private final ObjectMapper objectMapper;
+    private final AvatarFrameMapper avatarFrameMapper;
+    private final ExpService expService;
 
     // ==================== Group CRUD ====================
 
@@ -91,6 +95,17 @@ public class GroupChatServiceImpl implements GroupChatService {
         dto.setName(dto.getName().trim());
         if (dto.getName().length() > 50) {
             return Result.error("群名称最多50个字符");
+        }
+
+        // 敏感词过滤（群名称和描述）
+        String filteredName = sensitiveFilterService.filter(dto.getName());
+        if (filteredName == null) {
+            return Result.error("群名称包含敏感词，请修改后重试");
+        }
+        dto.setName(filteredName);
+        if (dto.getDescription() != null) {
+            String filteredDesc = sensitiveFilterService.filter(dto.getDescription());
+            dto.setDescription(filteredDesc != null ? filteredDesc : "");
         }
 
         User user = userMapper.findUserById(userId);
@@ -152,13 +167,18 @@ public class GroupChatServiceImpl implements GroupChatService {
         }
 
         if (dto.getName() != null && !dto.getName().trim().isEmpty()) {
-            group.setName(dto.getName().trim());
+            String filteredName = sensitiveFilterService.filter(dto.getName().trim());
+            if (filteredName == null) {
+                return Result.error("群名称包含敏感词，请修改后重试");
+            }
+            group.setName(filteredName);
         }
         if (dto.getAvatar() != null) {
             group.setAvatar(dto.getAvatar());
         }
         if (dto.getDescription() != null) {
-            group.setDescription(dto.getDescription());
+            String filteredDesc = sensitiveFilterService.filter(dto.getDescription());
+            group.setDescription(filteredDesc != null ? filteredDesc : "");
         }
         if (dto.getMaxMembers() != null) {
             group.setMaxMembers(Math.min(dto.getMaxMembers(), UserConstant.GROUP_MAX_MEMBERS));
@@ -347,6 +367,7 @@ public class GroupChatServiceImpl implements GroupChatService {
         memberMapper.markAsLeft(groupId, targetUserId);
         groupMapper.updateMemberCount(groupId, -1);
         logEvent(groupId, "member_kicked", operatorId, targetUserId, null, null);
+        groupCacheService.evictGroupOnMemberChange(groupId, targetUserId);
         return Result.success();
     }
 
@@ -386,6 +407,7 @@ public class GroupChatServiceImpl implements GroupChatService {
 
         memberMapper.updateRole(groupId, targetUserId, role);
         logEvent(groupId, "role_changed", operatorId, targetUserId, null, role);
+        groupCacheService.evictGroupMembersCache(groupId);
         return Result.success();
     }
 
@@ -428,6 +450,9 @@ public class GroupChatServiceImpl implements GroupChatService {
         group.setOwnerId(newOwnerId);
         groupMapper.updateGroup(group);
         logEvent(groupId, "role_changed", ownerId, newOwnerId, "owner", "owner");
+        groupCacheService.evictAllGroupCache(groupId);
+        groupCacheService.evictMyGroupsCache(ownerId);
+        groupCacheService.evictMyGroupsCache(newOwnerId);
         return Result.success();
     }
 
@@ -468,6 +493,7 @@ public class GroupChatServiceImpl implements GroupChatService {
         memberMapper.updateMute(groupId, targetUserId, true, mutedUntil);
         logEvent(groupId, "member_muted", operatorId, targetUserId, null,
                 durationMinutes != null ? durationMinutes + "分钟" : "永久");
+        groupCacheService.evictGroupMembersCache(groupId);
         return Result.success();
     }
 
@@ -491,6 +517,7 @@ public class GroupChatServiceImpl implements GroupChatService {
 
         memberMapper.updateMute(groupId, targetUserId, false, null);
         logEvent(groupId, "member_unmuted", operatorId, targetUserId, null, null);
+        groupCacheService.evictGroupMembersCache(groupId);
         return Result.success();
     }
 
@@ -515,6 +542,7 @@ public class GroupChatServiceImpl implements GroupChatService {
 
         groupMapper.setMuteAll(groupId, isMutedAll);
         logEvent(groupId, isMutedAll ? "mute_all" : "unmute_all", operatorId, null, null, null);
+        groupCacheService.evictGroupInfoCache(groupId);
         return Result.success();
     }
 
@@ -607,6 +635,13 @@ public class GroupChatServiceImpl implements GroupChatService {
 
             messageMapper.insert(message);
 
+            // 发送群聊消息经验奖励（无每日上限）
+            try {
+                expService.addExperience(senderId, UserConstant.ExpAction.CHAT_MESSAGE, "发送群聊消息");
+            } catch (Exception e) {
+                log.warn("发送群聊消息经验奖励失败 senderId:{}", senderId, e);
+            }
+
             List<Integer> memberIds = memberMapper.selectMemberIdsByGroup(groupId);
             for (Integer uid : memberIds) {
                 if (!uid.equals(senderId)) {
@@ -671,7 +706,27 @@ public class GroupChatServiceImpl implements GroupChatService {
         if (messages != null && (lastMessageId == null || lastMessageId.isEmpty())) {
             groupCacheService.cacheGroupMessages(groupId, messages);
         }
+        populateAvatarFrames(messages);
         return Result.success(messages);
+    }
+
+    /** 批量填充消息发送者头像框 */
+    private void populateAvatarFrames(List<GroupMessageDTO> messages) {
+        if (messages == null || messages.isEmpty()) return;
+        java.util.Set<Integer> senderIds = new java.util.HashSet<>();
+        for (GroupMessageDTO m : messages) {
+            if (m.getSenderId() != null) senderIds.add(m.getSenderId());
+        }
+        java.util.Map<Integer, String> frameMap = new java.util.HashMap<>();
+        for (Integer sid : senderIds) {
+            try {
+                AvatarFrame frame = avatarFrameMapper.selectCurrentFrameByUserId(sid);
+                if (frame != null) frameMap.put(sid, frame.getUrl());
+            } catch (Exception ignored) {}
+        }
+        for (GroupMessageDTO m : messages) {
+            m.setSenderAvatarFrame(frameMap.get(m.getSenderId()));
+        }
     }
 
     /**
@@ -946,6 +1001,7 @@ public class GroupChatServiceImpl implements GroupChatService {
         String code = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
         LocalDateTime expireTime = LocalDateTime.now().plusDays(7);
         groupMapper.updateInviteCode(groupId, code, expireTime);
+        groupCacheService.evictGroupInfoCache(groupId);
         return Result.success(code);
     }
 
@@ -1006,7 +1062,15 @@ public class GroupChatServiceImpl implements GroupChatService {
         if (nickname != null && nickname.length() > 20) {
             return Result.error("群昵称最多20个字符");
         }
+        if (nickname != null) {
+            String filteredNickname = sensitiveFilterService.filter(nickname);
+            if (filteredNickname == null) {
+                return Result.error("群昵称包含敏感词，请修改后重试");
+            }
+            nickname = filteredNickname;
+        }
         memberMapper.updateNickname(groupId, userId, nickname);
+        groupCacheService.evictGroupMembersCache(groupId);
         return Result.success();
     }
 
@@ -1044,6 +1108,8 @@ public class GroupChatServiceImpl implements GroupChatService {
 
         memberMapper.updateRole(groupId, userId, UserConstant.GROUP_ROLE_MEMBER);
         logEvent(groupId, "role_changed", userId, userId, "admin", "member");
+        groupCacheService.evictGroupMembersCache(groupId);
+        groupCacheService.evictMyGroupsCache(userId);
         return Result.success();
     }
 

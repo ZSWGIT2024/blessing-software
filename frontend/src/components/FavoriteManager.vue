@@ -12,7 +12,7 @@
           <div class="folder-list">
             <div class="folder-item" :class="{ active: currentFolderId === null && !showAllFavs }"
               @click="showAllFavs = false; currentFolderId = null; page = 1; loadFavorites()">
-              <span>📁 我的收藏</span>
+              <span>📁 默认收藏夹</span>
               <span class="count">{{ unfolderCount }}</span>
             </div>
             <div class="folder-item" :class="{ active: showAllFavs }"
@@ -24,8 +24,12 @@
                 :class="{ active: currentFolderId === f.id && !showAllFavs }"
                 @click="showAllFavs = false; currentFolderId = f.id; page = 1; clearSelection(); loadFavorites()"
                 @contextmenu.prevent="openFolderContext($event, f)">
-                <span>{{ f.folderName }}</span>
+                <span class="folder-name-text">{{ f.folderName }}</span>
                 <span class="count">{{ f.favoriteCount || 0 }}</span>
+                <span class="folder-actions" @click.stop>
+                  <button class="fol-act-btn" @click="editFolderInline(f)" title="编辑名称">✎</button>
+                  <button class="fol-act-btn danger" @click="deleteFolderInline(f)" title="删除">✕</button>
+                </span>
               </div>
             </div>
           </div>
@@ -87,7 +91,10 @@
                 @click.stop="toggleItem(fav.id)">
                 <span v-if="isSelected(fav.id)">✓</span>
               </div>
-              <img :src="fav.mediaThumbPath || fav.mediaFilePath || '/default-avatar.png'" class="fav-img">
+              <video v-if="isVideoFile(fav)"
+                :src="fav.mediaFilePath || fav.imageUrl || fav.mediaThumbPath || ''"
+                class="fav-img" autoplay muted loop playsinline />
+              <img v-else :src="fav.mediaThumbPath || fav.mediaFilePath || fav.imageUrl || '/default-avatar.png'" class="fav-img" />
               <div class="fav-card-info">
                 <div class="fav-name">{{ fav.mediaFilename || '未命名' }}</div>
                 <div class="fav-meta">
@@ -199,7 +206,9 @@ const clearSelection = () => { selectedIds.value = [] }
 // ── Folder context menu ──
 const contextMenu = ref({ visible: false, x: 0, y: 0, folder: null })
 const openFolderContext = (event, folder) => {
-  contextMenu.value = { visible: true, x: event.clientX - 150, y: event.clientY - 170, folder }
+  const x = Math.min(event.clientX, window.innerWidth - 160)
+  const y = Math.min(event.clientY, window.innerHeight - 120)
+  contextMenu.value = { visible: true, x, y, folder }
   setTimeout(() => document.addEventListener('click', closeContextMenu, { once: true }), 0)
 }
 const closeContextMenu = () => { contextMenu.value.visible = false }
@@ -255,10 +264,14 @@ const submitFolderForm = async () => {
   } catch (e) { ElMessage.error('操作失败') }
 }
 
-const deleteFolderStart = async () => {
-  const f = contextMenu.value.folder
-  if (!f) return
-  contextMenu.value.visible = false
+const editFolderInline = (f) => {
+  editingFolderId.value = f.id
+  folderFormName.value = f.folderName || ''
+  folderFormDesc.value = f.description || ''
+  showFolderForm.value = true
+}
+
+const doDeleteFolder = async (f) => {
   try {
     await ElMessageBox.confirm(`确定删除收藏夹「${f.folderName}」吗？收藏夹内的文件将移回"我的收藏"。`, '提示', {
       confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning'
@@ -273,6 +286,15 @@ const deleteFolderStart = async () => {
   } catch (e) {
     if (e !== 'cancel') ElMessage.error('操作失败')
   }
+}
+
+const deleteFolderInline = (f) => doDeleteFolder(f)
+
+const deleteFolderStart = async () => {
+  const f = contextMenu.value.folder
+  if (!f) return
+  contextMenu.value.visible = false
+  await doDeleteFolder(f)
 }
 
 // ── Move dialog (single + batch, cleanly separated) ──
@@ -316,10 +338,10 @@ const loadFavorites = async (forceRefresh = false) => {
     const res = await favoriteApi.getFavorites(params)
     if (res.code === 0) {
       favorites.value = res.data?.items || res.data || []
-      totalPages.value = Math.ceil((res.data?.total || favorites.value.length) / pageSize) || 1
+      totalPages.value = Math.ceil((favorites.value.length) / pageSize) || 1
     }
     if (!currentFolderId.value) {
-      unfolderCount.value = res.data?.total || favorites.value.length
+      unfolderCount.value =favorites.value.length
     }
   } catch (e) { console.error('加载收藏失败', e) }
   loading.value = false
@@ -409,6 +431,12 @@ const batchUnfavorite = async () => {
 }
 
 // ── Select mode ──
+const isVideoFile = (fav) => {
+  if (fav.mediaType === 'video') return true
+  const url = fav.mediaFilePath || fav.mediaThumbPath || fav.imageUrl || fav.mediaUrl || ''
+  return /\.(mp4|webm|mov|avi|mkv)$/i.test(url)
+}
+
 const selectBg = (fav) => {
   const url = fav.mediaFilePath || fav.mediaThumbPath
   if (url) emit('select', url)
@@ -434,6 +462,12 @@ onMounted(async () => {
 .folder-item:hover { background: #fff0f5; }
 .folder-item.active { background: rgba(80,185,180,0.15); color: #f1177d; font-weight: 500; }
 .folder-item.sub { padding-left: 24px; font-size: 12px; }
+.folder-name-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s; }
+.folder-item:hover .folder-actions { opacity: 1; }
+.fol-act-btn { width: 20px; height: 20px; border-radius: 50%; border: none; background: #f0f0f0; cursor: pointer; font-size: 10px; display: flex; align-items: center; justify-content: center; color: #666; transition: all 0.15s; }
+.fol-act-btn:hover { background: #e8f8f7; color: #50b9b4; }
+.fol-act-btn.danger:hover { background: #ffebee; color: #ff4757; }
 .count { font-size: 11px; color: #999; background: #f0f0f0; padding: 0 6px; border-radius: 8px; }
 .new-folder-btn { margin-top: 8px; padding: 8px; background: #fff0f5; border: 1px dashed #ff69b4; border-radius: 6px; color: #ff69b4; cursor: pointer; font-size: 12px; text-align: center; }
 
