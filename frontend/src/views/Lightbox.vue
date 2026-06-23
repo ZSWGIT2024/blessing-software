@@ -79,6 +79,8 @@
               <p>上传时间: {{ currentImage.year || currentImage.uploadTime }}</p>
             </div>
           </div>
+          <!-- AI生成资源信息 -->
+          <GenerationResources :generationResources="currentImage.generationResources" />
           <!-- 评论区 -->
           <div class="panel-comments">
             <CommentPanel v-if="currentImage.id && !currentImage.local" :key="currentImage.id"
@@ -136,6 +138,7 @@
 import { computed, ref, watch } from 'vue'
 import { useUserInfoStore } from '@/stores/userInfo'
 import CommentPanel from '@/components/CommentPanel.vue'
+import GenerationResources from '@/components/GenerationResources.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { updateMediaService, deleteMediaService, toggleLikeService, incrementMediaViewService, checkMediaLikeStatusService } from '@/api/media'
 import { toggleLikeSubmitService, incrementSubmitViewService, checkSubmitLikeStatusService, updateSubmitService, deleteSubmitService } from '@/api/submit'
@@ -452,7 +455,7 @@ const nextImage = () => {
   left: 0;
   width: 100vw;
   height: 100vh;
-  background: rgba(0, 0, 0, 0.9);
+  background: rgba(0, 0, 0, 0.5);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -478,10 +481,10 @@ const nextImage = () => {
 
 .lightbox-image {
   max-width: 90vw;
-  max-height: 85vh;
+  max-height: 80vh;
   object-fit: contain;
   display: block;
-  box-shadow: 0 0 50px rgba(22, 230, 230, 0.7);
+   box-shadow: 0 0 100px rgba(246, 42, 253, 0.9);
   user-select: none;
   -webkit-user-drag: none;
 }

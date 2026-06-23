@@ -2,9 +2,11 @@ package com.itheima.service.impl;
 
 
 import com.itheima.dto.ChatFileDTO;
+import com.itheima.mapper.ChatWorldMessageMapper;
 import com.itheima.mapper.GroupChatFileMapper;
 import com.itheima.mapper.SocialMapper;
 import com.itheima.pojo.ChatFile;
+import com.itheima.pojo.ChatWorldMessage;
 import com.itheima.pojo.GroupChatFile;
 import com.itheima.pojo.PageBean;
 import com.itheima.pojo.Result;
@@ -40,6 +42,7 @@ public class FileUploadService {
 
     private final SocialMapper socialMapper;
     private final GroupChatFileMapper groupChatFileMapper;
+    private final ChatWorldMessageMapper chatWorldMessageMapper;
     private final SensitiveFilterService sensitiveFilterService;
     private final AliOssUtil aliOssUtil;
 
@@ -191,7 +194,10 @@ public class FileUploadService {
 
     /**
      * 上传群组/世界聊天文件（无需receiverId）
+     * 世界聊天：仅上传到OSS + 保存到chat_world_message表（不存group_chat_file）
+     * 群组聊天：上传到OSS + 保存到group_chat_file表
      */
+    @Transactional
     public Result<ChatFileDTO> uploadGroupFile(MultipartFile file,
                                                Integer uploaderId,
                                                String groupId,
@@ -223,22 +229,51 @@ public class FileUploadService {
                 return Result.error("不支持的存储类型");
             }
 
-            GroupChatFile gf = new GroupChatFile();
-            gf.setUploaderId(uploaderId);
-            gf.setGroupId(groupId);
-            gf.setChatType(chatType);
-            gf.setFileName(filteredName);
-            gf.setFilePath(fileUrl);
-            gf.setFileType(fileType);
-            gf.setFileSize(file.getSize());
-            gf.setThumbnailPath(thumbnailUrl);
-            gf.setMessageId(messageId);
-            gf.setIsDeleted(false);
+            boolean isWorld = "world".equals(chatType);
 
-            groupChatFileMapper.insert(gf);
+            Long fileRecordId = null;
+
+            if (isWorld) {
+                // 世界聊天：仅保存到chat_world_message表，不存group_chat_file
+                String displayContent;
+                switch (fileType) {
+                    case "image": displayContent = "[图片]"; break;
+                    case "video": displayContent = "[视频]"; break;
+                    case "audio": displayContent = "[音频]"; break;
+                    default: displayContent = "[文件]"; break;
+                }
+                ChatWorldMessage worldMsg = new ChatWorldMessage();
+                worldMsg.setMessageId(messageId);
+                worldMsg.setSenderId(uploaderId);
+                worldMsg.setContentType(fileType);
+                worldMsg.setContent(displayContent);
+                worldMsg.setOriginalContent(displayContent);
+                worldMsg.setFileUrl(fileUrl);
+                worldMsg.setStatus("sent");
+                worldMsg.setIsDeleted(false);
+                worldMsg.setIsFiltered(false);
+                chatWorldMessageMapper.insert(worldMsg);
+            } else {
+                // 群组聊天：保存到group_chat_file表
+                GroupChatFile gf = new GroupChatFile();
+                gf.setUploaderId(uploaderId);
+                gf.setGroupId(groupId);
+                gf.setChatType(chatType);
+                gf.setFileName(filteredName);
+                gf.setFilePath(fileUrl);
+                gf.setFileType(fileType);
+                gf.setFileSize(file.getSize());
+                gf.setThumbnailPath(thumbnailUrl);
+                gf.setMessageId(messageId);
+                gf.setIsDeleted(false);
+                groupChatFileMapper.insert(gf);
+                fileRecordId = gf.getId();
+            }
 
             ChatFileDTO dto = new ChatFileDTO();
-            dto.setId(gf.getId());
+            if (fileRecordId != null) {
+                dto.setId(fileRecordId);
+            }
             dto.setUploaderId(uploaderId);
             dto.setFileName(filteredName);
             dto.setFileUrl(fileUrl);
@@ -246,7 +281,6 @@ public class FileUploadService {
             dto.setFileSize(formatFileSize(file.getSize()));
             dto.setThumbnailUrl(thumbnailUrl);
             dto.setMessageId(messageId);
-            dto.setCreateTime(gf.getCreateTime());
 
             return Result.success(dto);
 

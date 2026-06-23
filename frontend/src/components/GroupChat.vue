@@ -95,7 +95,14 @@
                 </div>
 
                 <!-- Text message -->
-                <div v-if="msg.contentType === 'text' && msg.status !== 'withdrawn' && msg.status !== 'failed'" class="msg-content"><EmojiText :text="msg.content" :size="18" /></div>
+                <div v-if="msg.contentType === 'text' && msg.status !== 'withdrawn' && msg.status !== 'failed'" class="msg-content">
+                  <!-- Mention notification badge -->
+                  <div v-if="isCurrentUserMentioned(msg)" class="mention-notify-badge">
+                    <span class="mention-notify-icon">📢</span>
+                    <span>{{ msg.senderName || '用户' }} @了你</span>
+                  </div>
+                  <EmojiText :text="msg.content" :size="18" />
+                </div>
 
                 <!-- Share banner -->
                 <div v-if="msg.shareMsg" class="share-banner">
@@ -233,8 +240,33 @@
               <button @click="cancelQuote" class="cancel-quote">&times;</button>
             </div>
           </div>
-          <textarea v-model="inputText" @keydown.enter.exact.prevent="sendMessage"
-            @keydown.enter.shift.exact.prevent="inputText += '\n'" placeholder="输入消息... (Enter发送，Shift+Enter换行)"
+          <!-- @Mention dropdown -->
+          <div v-if="showMentionDropdown && mentionFilteredMembers.length > 0" class="mention-dropdown" :style="mentionDropdownStyle" @click.stop>
+            <div class="mention-header">
+              <span>选择要@的成员</span>
+              <label class="mention-select-all">
+                <input type="checkbox" :checked="mentionAllSelected" @change="toggleMentionAll"> 全选
+              </label>
+              <button v-if="selectedMentionMembers.size > 0" class="mention-confirm-btn" @click="confirmMentionSelect">确认(@{{ selectedMentionMembers.size }}人)</button>
+            </div>
+            <div class="mention-list">
+              <div v-for="member in mentionFilteredMembers" :key="member.userId"
+                :class="['mention-item', { active: mentionActiveIndex === mentionFilteredMembers.indexOf(member) }]"
+                @click="toggleMentionSelect(member)" @dblclick="selectMentionMember(member)">
+                <input type="checkbox" :checked="selectedMentionMembers.has(member.userId)" @click.stop @change="toggleMentionSelect(member)">
+                <img :src="member.avatar || '/default-avatar.png'" class="mention-avatar">
+                <span class="mention-name">{{ member.nicknameInGroup || member.username }}</span>
+                <span v-if="member.role === 'owner'" class="mention-role-badge owner">群主</span>
+                <span v-else-if="member.role === 'admin'" class="mention-role-badge admin">管理</span>
+              </div>
+            </div>
+          </div>
+          <textarea v-model="inputText"
+            @input="onTextareaInput"
+            @keydown.enter.exact.prevent="sendMessage"
+            @keydown.enter.shift.exact.prevent="inputText += '\n'"
+            @keydown="handleMentionKeydown"
+            placeholder="输入消息... (@提及成员, Enter发送, Shift+Enter换行)"
             rows="2" ref="msgInput"></textarea>
           <div class="input-actions">
             <button @click="sendMessage" :disabled="!inputText.trim()" class="send-btn">发送</button>
@@ -363,6 +395,12 @@ const bgStyle = computed(() => {
 
 const currentUserId = computed(() => userInfoStore.currentUser?.id)
 const currentUserAvatar = computed(() => userInfoStore.currentUser?.avatar || '/default-avatar.png')
+const myGroupNickname = computed(() => {
+  const members = currentMembers.value
+  if (!members) return ''
+  const me = members.find(m => m.userId === currentUserId.value)
+  return me?.nicknameInGroup || ''
+})
 const myGroups = computed(() => roomStore.myGroups)
 const currentGroup = computed(() => roomStore.currentGroup)
 const currentMessages = computed(() => roomStore.currentMessages)
@@ -406,6 +444,225 @@ let msgMenuTimer = null
 
 // Quoting
 const quotedMessage = ref(null)
+
+// @ Mention
+const showMentionDropdown = ref(false)
+const mentionSearch = ref('')
+const mentionFilteredMembers = ref([])
+const selectedMentionMembers = ref(new Set())
+const mentionAllSelected = ref(false)
+const mentionDropdownStyle = ref({})
+const mentionActiveIndex = ref(-1)
+
+const mentionableMembers = computed(() => {
+  if (!currentMembers.value) return []
+  return currentMembers.value.filter(m => m.userId !== currentUserId.value)
+})
+
+const autoResizeGroupTextarea = (el) => {
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = Math.min(el.scrollHeight, 150) + 'px'
+}
+
+const onTextareaInput = (e) => {
+  autoResizeGroupTextarea(e.target)
+  watchMentionInput(e)
+}
+
+const watchMentionInput = (e) => {
+  const textarea = e.target
+  const text = inputText.value
+  const cursorPos = textarea.selectionStart
+
+  // Find the @ that the cursor is after
+  let atIndex = -1
+  for (let i = cursorPos - 1; i >= 0; i--) {
+    if (text[i] === '@') {
+      // Check if @ is at start or preceded by space/newline
+      if (i === 0 || text[i - 1] === ' ' || text[i - 1] === '\n') {
+        atIndex = i
+        break
+      }
+    }
+    if (text[i] === ' ' || text[i] === '\n') break
+  }
+
+  if (atIndex >= 0) {
+    const searchTerm = text.substring(atIndex + 1, cursorPos).toLowerCase()
+    mentionSearch.value = searchTerm
+    mentionFilteredMembers.value = mentionableMembers.value.filter(m => {
+      const name = (m.nicknameInGroup || m.username || '').toLowerCase()
+      return name.includes(searchTerm)
+    })
+    mentionActiveIndex.value = -1
+    showMentionDropdown.value = true
+
+    // Position dropdown relative to textarea
+    const rect = textarea.getBoundingClientRect()
+    mentionDropdownStyle.value = {
+      left: Math.max(10, rect.left) + 'px',
+      bottom: (window.innerHeight - rect.top + 8) + 'px',
+      width: Math.min(300, rect.width) + 'px'
+    }
+  } else {
+    showMentionDropdown.value = false
+  }
+}
+
+const selectMentionMember = (member) => {
+  const name = member.nicknameInGroup || member.username || ''
+  // Remove the partial @ text and insert @username
+  const textarea = msgInput.value
+  if (!textarea) return
+  const text = inputText.value
+  const cursorPos = textarea.selectionStart
+
+  let atIndex = -1
+  for (let i = cursorPos - 1; i >= 0; i--) {
+    if (text[i] === '@' && (i === 0 || text[i - 1] === ' ' || text[i - 1] === '\n')) {
+      atIndex = i
+      break
+    }
+    if (text[i] === ' ' || text[i] === '\n') break
+  }
+
+  if (atIndex >= 0) {
+    inputText.value = text.substring(0, atIndex) + '@' + name + ' ' + text.substring(cursorPos)
+  } else {
+    inputText.value = text + '@' + name + ' '
+  }
+  showMentionDropdown.value = false
+  mentionSearch.value = ''
+  selectedMentionMembers.value.clear()
+  mentionAllSelected.value = false
+  nextTick(() => {
+    msgInput.value?.focus()
+  })
+}
+
+const toggleMentionSelect = (member) => {
+  const key = member.userId
+  if (selectedMentionMembers.value.has(key)) {
+    selectedMentionMembers.value.delete(key)
+  } else {
+    selectedMentionMembers.value.add(key)
+  }
+  selectedMentionMembers.value = new Set(selectedMentionMembers.value)
+  mentionAllSelected.value = selectedMentionMembers.value.size === mentionFilteredMembers.value.length
+}
+
+const toggleMentionAll = () => {
+  if (mentionAllSelected.value) {
+    selectedMentionMembers.value.clear()
+    mentionAllSelected.value = false
+  } else {
+    mentionFilteredMembers.value.forEach(m => selectedMentionMembers.value.add(m.userId))
+    mentionAllSelected.value = true
+  }
+  selectedMentionMembers.value = new Set(selectedMentionMembers.value)
+}
+
+const confirmMentionSelect = () => {
+  if (selectedMentionMembers.value.size === 0) return
+  const textarea = msgInput.value
+  if (!textarea) return
+  const text = inputText.value
+  const cursorPos = textarea.selectionStart
+
+  let atIndex = -1
+  for (let i = cursorPos - 1; i >= 0; i--) {
+    if (text[i] === '@' && (i === 0 || text[i - 1] === ' ' || text[i - 1] === '\n')) {
+      atIndex = i
+      break
+    }
+    if (text[i] === ' ' || text[i] === '\n') break
+  }
+
+  const names = []
+  mentionFilteredMembers.value.forEach(m => {
+    if (selectedMentionMembers.value.has(m.userId)) {
+      names.push('@' + (m.nicknameInGroup || m.username || ''))
+    }
+  })
+
+  if (atIndex >= 0) {
+    inputText.value = text.substring(0, atIndex) + names.join(' ') + ' ' + text.substring(cursorPos)
+  } else {
+    inputText.value = text + names.join(' ') + ' '
+  }
+  showMentionDropdown.value = false
+  mentionSearch.value = ''
+  selectedMentionMembers.value.clear()
+  mentionAllSelected.value = false
+  nextTick(() => {
+    msgInput.value?.focus()
+  })
+}
+
+const handleMentionKeydown = (e) => {
+  if (!showMentionDropdown.value) return
+  const len = mentionFilteredMembers.value.length
+  if (len === 0) return
+
+  if (e.key === 'ArrowDown') {
+    e.preventDefault()
+    mentionActiveIndex.value = (mentionActiveIndex.value + 1) % len
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault()
+    mentionActiveIndex.value = (mentionActiveIndex.value - 1 + len) % len
+  } else if (e.key === 'Enter' && mentionActiveIndex.value >= 0) {
+    e.preventDefault()
+    selectMentionMember(mentionFilteredMembers.value[mentionActiveIndex.value])
+  } else if (e.key === 'Escape') {
+    showMentionDropdown.value = false
+  }
+}
+
+// Extract @mentions from message text
+const extractMentions = (text) => {
+  if (!text) return []
+  const mentions = []
+  const regex = /@(\S+)/g
+  let match
+  while ((match = regex.exec(text)) !== null) {
+    const username = match[1]
+    const member = mentionableMembers.value.find(m =>
+      (m.nicknameInGroup || m.username) === username
+    )
+    if (member) {
+      mentions.push({ userId: member.userId, username })
+    }
+  }
+  return mentions
+}
+
+// Check if current user is mentioned in a message
+const isCurrentUserMentioned = (msg) => {
+  if (!msg || !currentUserId.value) return false
+  // Check extraData.mentions first
+  if (msg.extraData?.mentions) {
+    return msg.extraData.mentions.some(m => m.userId === currentUserId.value)
+  }
+  if (msg.mentions) {
+    return msg.mentions.some(m => m.userId === currentUserId.value)
+  }
+  // Fallback: check content for @username
+  if (msg.contentType === 'text' && msg.content) {
+    const username = userInfoStore.currentUser?.username
+    if (username) {
+      const regex = new RegExp('@' + username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w])', 'i')
+      return regex.test(msg.content)
+    }
+  }
+  return false
+}
+
+// Highlight @mentions in message text
+const highlightMentions = (text) => {
+  if (!text) return text
+  return text.replace(/@(\S+)/g, '<span class="mention-tag">@$1</span>')
+}
 
 // Join group
 const showJoinDialog = ref(false)
@@ -579,11 +836,15 @@ const sendMessage = async () => {
   const groupId = currentGroup.value.groupId
   const messageId = currentUserId.value + '_' + groupId + '_' + Date.now()
 
+  const mentions = extractMentions(text)
   const data = {
     content: text,
     contentType: 'text',
     messageId: messageId,
     extraData: {}
+  }
+  if (mentions.length > 0) {
+    data.extraData.mentions = mentions
   }
 
   if (quotedMessage.value) {
@@ -603,7 +864,7 @@ const sendMessage = async () => {
     messageId: messageId,
     groupId: groupId,
     senderId: currentUserId.value,
-    senderName: userInfoStore.currentUser?.username || '我',
+    senderName: myGroupNickname.value || userInfoStore.currentUser?.username || '我',
     senderAvatar: currentUserAvatar.value,
     senderAvatarFrame: userInfoStore.currentUser?.avatarFrame || null,
     content: text,
@@ -619,6 +880,7 @@ const sendMessage = async () => {
   const quote = quotedMessage.value
   quotedMessage.value = null
   await nextTick()
+  autoResizeGroupTextarea(msgInput.value)
   scrollToBottom()
 
   try {
@@ -669,7 +931,7 @@ const sendEmojiPackMessage = async (packItem) => {
   const tempMsg = {
     messageId: messageId, groupId: groupId,
     senderId: currentUserId.value,
-    senderName: userInfoStore.currentUser?.username || '我',
+    senderName: myGroupNickname.value || userInfoStore.currentUser?.username || '我',
     senderAvatar: currentUserAvatar.value,
     senderAvatarFrame: userInfoStore.currentUser?.avatarFrame || null,
     content: '[表情包]',
@@ -715,7 +977,7 @@ const sendFavoriteImage = async (fav) => {
   const content = fav.type === 'video' ? '[收藏视频]' : '[收藏图片]'
   const tempMsg = {
     messageId, groupId, senderId: currentUserId.value,
-    senderName: userInfoStore.currentUser?.username || '我',
+    senderName: myGroupNickname.value || userInfoStore.currentUser?.username || '我',
     senderAvatar: currentUserAvatar.value,
     senderAvatarFrame: userInfoStore.currentUser?.avatarFrame || null, content,
     contentType: fav.type || 'image', status: 'sending',
@@ -815,7 +1077,7 @@ const uploadSingleFile = async (file, fileType) => {
       const tempMsg = {
         messageId: messageId, groupId: groupId,
         senderId: currentUserId.value,
-        senderName: userInfoStore.currentUser?.username || '我',
+        senderName: myGroupNickname.value || userInfoStore.currentUser?.username || '我',
         senderAvatar: currentUserAvatar.value,
         senderAvatarFrame: userInfoStore.currentUser?.avatarFrame || null,
         content: fileData.fileUrl || fileData.filePath,
@@ -1811,6 +2073,10 @@ onMounted(async () => {
   outline: none;
   font-family: inherit;
   box-sizing: border-box;
+  min-height: 40px;
+  max-height: 150px;
+  overflow-y: auto;
+  line-height: 1.4;
 }
 
 .input-box textarea:focus {
@@ -2013,8 +2279,8 @@ onMounted(async () => {
 /* Context Menu */
 .context-menu {
   position: fixed;
-  margin-left:-150px;
-  margin-top:-70px;
+  margin-left:-500px;
+  margin-top:-120px;
   background: white;
   border: 1px solid #ddd;
   border-radius: 8px;
@@ -2124,5 +2390,171 @@ onMounted(async () => {
   max-height: 90%;
   object-fit: contain;
   cursor: default;
+}
+
+/* @Mention styles */
+.mention-dropdown {
+  position: fixed;
+  max-height: 260px;
+  background: white;
+  border: 1px solid #ff69b4;
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgba(255, 105, 180, 0.2);
+  z-index: 3500;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.mention-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #ffcce0;
+  background: #fff9fa;
+  font-size: 13px;
+  font-weight: 600;
+  color: #f1177d;
+  flex-shrink: 0;
+}
+
+.mention-select-all {
+  font-size: 12px;
+  font-weight: normal;
+  color: #666;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mention-confirm-btn {
+  margin-left: auto;
+  padding: 3px 12px;
+  background: linear-gradient(135deg, #fa94c3, #50b9b4);
+  color: white;
+  border: none;
+  border-radius: 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mention-confirm-btn:hover {
+  opacity: 0.85;
+}
+
+.mention-list {
+  overflow-y: auto;
+  max-height: 200px;
+}
+
+.mention-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+  font-size: 13px;
+}
+
+.mention-item:hover,
+.mention-item.active {
+  background: #fff0f5;
+}
+
+.mention-item input[type="checkbox"] {
+  accent-color: #ff69b4;
+  flex-shrink: 0;
+}
+
+.mention-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.mention-name {
+  flex: 1;
+  color: #333;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mention-role-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.mention-role-badge.owner {
+  background: #ffe4b5;
+  color: #e67e22;
+}
+
+.mention-role-badge.admin {
+  background: #d4edff;
+  color: #2196f3;
+}
+
+/* Mention tag in message content */
+:deep(.mention-tag) {
+  display: inline;
+  background: linear-gradient(135deg, #ffe0f0, #ffd6e7);
+  color: #e91e63;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.my-msg :deep(.mention-tag) {
+  background: rgba(255, 255, 255, 0.35);
+  color: #fff;
+  font-weight: 700;
+}
+
+/* Mention notification badge */
+.mention-notify-badge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  background: linear-gradient(135deg, #ffe0b2, #ffcc80);
+  border-left: 3px solid #ff9800;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #e65100;
+  animation: mention-pulse 2s ease-in-out infinite;
+}
+
+.mention-notify-icon {
+  font-size: 16px;
+  animation: mention-bell 0.6s ease-in-out 3;
+}
+
+.my-msg .mention-notify-badge {
+  background: rgba(255, 255, 255, 0.25);
+  border-left-color: #fff;
+  color: #fff;
+}
+
+@keyframes mention-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 152, 0, 0.4); }
+  50% { box-shadow: 0 0 0 6px rgba(255, 152, 0, 0); }
+}
+
+@keyframes mention-bell {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-15deg); }
+  75% { transform: rotate(15deg); }
 }
 </style>

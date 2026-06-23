@@ -18,7 +18,7 @@
           <div class="profile-gender" title="性别">{{ userInfoStore.currentUser.gender == '男' ? '♂' : '♀' }}</div>
           <div class="level-display" title="等级">Lv{{ userInfoStore.currentUser.level || '1' }}</div>
           <div class="exp-display" title="当前经验">
-            {{ currentExp }}/{{ currentExp > nextLevelExp ? '∞' : nextLevelExp }} ({{ expPercentage > 100 ? '100' :
+            {{ userInfoStore.currentUser.exp || '0'}}/{{ currentExp > nextLevelExp ? '∞' : nextLevelExp }} ({{ expPercentage > 100 ? '100' :
               expPercentage }}%)
           </div>
           <div class="exp-bar">
@@ -36,19 +36,35 @@
           <!-- 分类标签页 -->
           <el-tabs type="border-card">
             <el-tab-pane label="全部">
-              <FrameCategory :frames="allFrames" :current-frame="currentFrame" :user-level="userInfoStore.currentUser?.level || 0" :user-vip-type="userInfoStore.currentUser?.vipType || 0" :user-login-days="userInfoStore.currentUser?.totalLoginDays || 0" @select="selectFrame" @unlock="handleUnlockFrame" />
+              <FrameCategory :frames="allFrames" :current-frame="currentFrame"
+                :user-level="userInfoStore.currentUser?.level || 0"
+                :user-vip-type="userInfoStore.currentUser?.vipType || 0"
+                :user-login-days="userInfoStore.currentUser?.totalLoginDays || 0" @select="selectFrame"
+                @unlock="handleUnlockFrame" />
             </el-tab-pane>
 
             <el-tab-pane label="等级解锁">
-              <FrameCategory :frames="categorizedFrames.levelFrames" :current-frame="currentFrame" :user-level="userInfoStore.currentUser?.level || 0" :user-vip-type="userInfoStore.currentUser?.vipType || 0" :user-login-days="userInfoStore.currentUser?.totalLoginDays || 0" @select="selectFrame" @unlock="handleUnlockFrame" />
+              <FrameCategory :frames="categorizedFrames.levelFrames" :current-frame="currentFrame"
+                :user-level="userInfoStore.currentUser?.level || 0"
+                :user-vip-type="userInfoStore.currentUser?.vipType || 0"
+                :user-login-days="userInfoStore.currentUser?.totalLoginDays || 0" @select="selectFrame"
+                @unlock="handleUnlockFrame" />
             </el-tab-pane>
 
             <el-tab-pane label="VIP解锁">
-              <FrameCategory :frames="categorizedFrames.vipFrames" :current-frame="currentFrame" :user-level="userInfoStore.currentUser?.level || 0" :user-vip-type="userInfoStore.currentUser?.vipType || 0" :user-login-days="userInfoStore.currentUser?.totalLoginDays || 0" @select="selectFrame" @unlock="handleUnlockFrame" />
+              <FrameCategory :frames="categorizedFrames.vipFrames" :current-frame="currentFrame"
+                :user-level="userInfoStore.currentUser?.level || 0"
+                :user-vip-type="userInfoStore.currentUser?.vipType || 0"
+                :user-login-days="userInfoStore.currentUser?.totalLoginDays || 0" @select="selectFrame"
+                @unlock="handleUnlockFrame" />
             </el-tab-pane>
 
             <el-tab-pane label="登录奖励">
-              <FrameCategory :frames="categorizedFrames.loginFrames" :current-frame="currentFrame" :user-level="userInfoStore.currentUser?.level || 0" :user-vip-type="userInfoStore.currentUser?.vipType || 0" :user-login-days="userInfoStore.currentUser?.totalLoginDays || 0" @select="selectFrame" @unlock="handleUnlockFrame" />
+              <FrameCategory :frames="categorizedFrames.loginFrames" :current-frame="currentFrame"
+                :user-level="userInfoStore.currentUser?.level || 0"
+                :user-vip-type="userInfoStore.currentUser?.vipType || 0"
+                :user-login-days="userInfoStore.currentUser?.totalLoginDays || 0" @select="selectFrame"
+                @unlock="handleUnlockFrame" />
             </el-tab-pane>
           </el-tabs>
         </el-dialog>
@@ -112,7 +128,7 @@
           :class="{ 'incomplete-field': isCurrentUser && profileCompletion && !profileCompletion.fields?.birthday }">
           <span class="label">出生日期 <span class="required-mark"
               v-if="isCurrentUser && profileCompletion && !profileCompletion.fields?.birthday">*</span>:</span>
-          <span class="value">{{ userInfoStore.currentUser.birthday?.substring(5, 10) || '未填写' }}</span>
+          <span class="value">{{ userInfoStore.currentUser.birthday || '未填写' }}</span>
         </div>
         <div class="detail-item"
           :class="{ 'incomplete-field': isCurrentUser && profileCompletion && !profileCompletion.fields?.hobbies }">
@@ -250,7 +266,8 @@
             <tr v-for="(detail, key) in configInfo?.expActions" :key="key">
               <td>{{ detail.name }}</td>
               <td>+{{ detail.baseExp }}</td>
-              <td>{{ detail.dailyLimit === 0 ? '无限' : detail.dailyLimit === -1 ? '仅有一次' : detail.dailyLimit + '次' }}</td>
+              <td>{{ detail.dailyLimit === 0 ? '无限' : detail.dailyLimit === -1 ? '仅有一次' : detail.dailyLimit + '次' }}
+              </td>
               <td>{{ featureStatusText(key) }}</td>
             </tr>
           </tbody>
@@ -272,13 +289,18 @@
               :class="{ 'limit-reached': isDailyLimitReached(key, detail.dailyLimit), 'has-progress': getTodayCount(key) > 0 }">
               <td><span class="action-name">{{ detail.name }}</span></td>
               <td class="coin-val">+{{ detail.baseCoin }}⚡️</td>
-              <td>{{ detail.dailyLimit === 0 ? '无限' : detail.dailyLimit === -1 ? '仅有一次' : detail.dailyLimit + '次' }}</td>
+              <td>{{ detail.dailyLimit === 0 ? '无限' : detail.dailyLimit === -1 ? '仅有一次' : detail.dailyLimit + '次' }}
+              </td>
               <td class="progress-cell">
                 <template v-if="detail.dailyLimit > 0">
                   <span class="progress-text" :class="{ 'progress-full': getTodayCount(key) >= detail.dailyLimit }">
                     {{ getTodayCount(key) }}/{{ detail.dailyLimit }}
                   </span>
                   <span v-if="getTodayCount(key) >= detail.dailyLimit" class="limit-tag">已完成每日限额</span>
+                </template>
+                <template v-else-if="detail.dailyLimit === -1">
+                  <span v-if="profileCompletion?.isComplete" class="progress-text progress-full">已完成</span>
+                  <span v-else class="progress-text idle-text">进行中</span>
                 </template>
                 <span v-else class="progress-text">—</span>
               </td>
@@ -382,7 +404,7 @@
       <el-table-column label="次数" width="80" align="center">
         <template #default="{ row }">
           <span :class="row.dailyLimit > 0 && row.expCount >= row.dailyLimit ? 'full-text' : ''">
-            {{ row.expCount }}{{ row.dailyLimit > 0 ? '/' + row.dailyLimit : '' }}
+            {{ row.expCount }}{{ row.dailyLimit > 0 ? '/' + row.dailyLimit : row.dailyLimit === -1 ? '次' : '' }}
           </span>
         </template>
       </el-table-column>
@@ -400,7 +422,11 @@
       </el-table-column>
       <el-table-column label="状态" width="90">
         <template #default="{ row }">
-          <span v-if="row.dailyLimit > 0 && row.coinCount >= row.dailyLimit" class="full-text">已达上限</span>
+          <span v-if="row.dailyLimit === -1">
+            <span v-if="row.expCount > 0 || row.coinCount > 0" class="full-text">已完成</span>
+            <span v-else class="idle-text">未开始</span>
+          </span>
+          <span v-else-if="row.dailyLimit > 0 && row.coinCount >= row.dailyLimit" class="full-text">已达上限</span>
           <span v-else-if="row.expCount > 0" class="active-text">进行中</span>
           <span v-else class="idle-text">未开始</span>
         </template>
@@ -467,9 +493,11 @@ const openCoinHistory = async () => {
   } catch (e) { /* ignore */ }
 }
 const businessLabel = (type) => {
-  const map = { download: '下载', download_revenue: '下载收益', upload: '上传', like_sended: '点赞',
+  const map = {
+    download: '下载', download_revenue: '下载收益', upload: '上传', like_sended: '点赞',
     comment: '评论', share: '分享', watch_video: '看视频', daily_login: '登录', complete_profile: '完善资料',
-    invite: '邀请', vip_purchase: 'VIP购买', comment_like: '点赞评论', chat_message: '聊天消息' }
+    invite: '邀请', vip_purchase: 'VIP购买', comment_like: '点赞评论', chat_message: '聊天消息'
+  }
   return map[type] || type || '—'
 }
 
@@ -484,9 +512,11 @@ const openDailyStats = async () => {
   } catch (e) { /* ignore */ }
 }
 const actionLabel = (type) => {
-  const map = { upload: '上传作品', like_sended: '主动点赞', comment: '发表评论', daily_login: '每日登录',
+  const map = {
+    upload: '上传作品', like_sended: '主动点赞', comment: '发表评论', daily_login: '每日登录',
     share: '分享作品', watch_video: '观看视频', complete_profile: '完善资料', invite: '邀请好友', vip_purchase: '购买VIP',
-    comment_like: '点赞评论', chat_message: '聊天消息' }
+    comment_like: '点赞评论', chat_message: '聊天消息'
+  }
   return map[type] || type || '—'
 }
 
@@ -705,6 +735,7 @@ const openDetailModal = async () => {
     } catch (e) { /* ignore */ }
   }
   fetchTodayCountsData()
+  fetchProfileCompletion()
   // 弹窗打开期间定时轮询进度数据
   if (todayCountsTimer) clearInterval(todayCountsTimer)
   todayCountsTimer = setInterval(fetchTodayCountsData, POLL_INTERVAL)
@@ -803,8 +834,8 @@ const submitForm = async () => {
       userInfoStore.setInfo(userInfo.value)
       showUserInfoForm.value = false
       //如果用户未完善资料，刷新资料完善度并自动领取奖励
-        fetchProfileCompletion()
-      
+      fetchProfileCompletion()
+
     } else {
       ElMessage.error(result.msg ? result.msg : '更新失败')
     }
@@ -1421,14 +1452,35 @@ p {
   opacity: 0.6;
   transition: opacity 0.2s;
 }
-.coin-history-btn:hover { opacity: 1; background: #f0f0f0; }
+
+.coin-history-btn:hover {
+  opacity: 1;
+  background: #f0f0f0;
+}
 
 /* 电力记录表格颜色 */
-.coin-earn { color: #52c41a; font-weight: 600; }
-.coin-spend { color: #ff4d4f; font-weight: 600; }
+.coin-earn {
+  color: #52c41a;
+  font-weight: 600;
+}
+
+.coin-spend {
+  color: #ff4d4f;
+  font-weight: 600;
+}
 
 /* 每日统计 */
-.full-text { color: #ff4d4f; font-weight: 600; }
-.active-text { color: #52c41a; font-weight: 500; }
-.idle-text { color: #999; }
+.full-text {
+  color: #ff4d4f;
+  font-weight: 600;
+}
+
+.active-text {
+  color: #52c41a;
+  font-weight: 500;
+}
+
+.idle-text {
+  color: #999;
+}
 </style>

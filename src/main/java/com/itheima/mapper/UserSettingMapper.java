@@ -13,16 +13,19 @@ public interface UserSettingMapper {
 
     @Insert("INSERT INTO user_setting (user_id, profile_visibility, post_visibility, allow_stranger_messages, "
             + "mute_status, mute_reason, mute_end_time, mute_set_by_id, "
-            + "ban_status, ban_reason, ban_end_time, ban_set_by_id, create_time, update_time) "
+            + "ban_status, ban_reason, ban_end_time, ban_set_by_id, "
+            + "social_links, social_links_visibility, create_time, update_time) "
             + "VALUES (#{userId}, #{profileVisibility}, #{postVisibility}, #{allowStrangerMessages}, "
             + "#{muteStatus}, #{muteReason}, #{muteEndTime}, #{muteSetById}, "
-            + "#{banStatus}, #{banReason}, #{banEndTime}, #{banSetById}, NOW(), NOW())")
+            + "#{banStatus}, #{banReason}, #{banEndTime}, #{banSetById}, "
+            + "#{socialLinks}, #{socialLinksVisibility}, NOW(), NOW())")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(UserSetting setting);
 
     @Update("UPDATE user_setting SET "
             + "profile_visibility = #{profileVisibility}, post_visibility = #{postVisibility}, "
-            + "allow_stranger_messages = #{allowStrangerMessages}, update_time = NOW() "
+            + "allow_stranger_messages = #{allowStrangerMessages}, "
+            + "social_links_visibility = #{socialLinksVisibility}, update_time = NOW() "
             + "WHERE user_id = #{userId}")
     int updatePrivacySettings(UserSetting setting);
 
@@ -53,4 +56,10 @@ public interface UserSettingMapper {
     @Update("UPDATE user_setting SET ban_status = 'none', ban_end_time = NULL, "
             + "ban_reason = NULL, update_time = NOW() WHERE id = #{id}")
     int releaseBan(Long id);
+
+    /** 更新社交链接 */
+    @Update("UPDATE user_setting SET social_links = #{socialLinks}, "
+            + "social_links_visibility = #{socialLinksVisibility}, update_time = NOW() "
+            + "WHERE user_id = #{userId}")
+    int updateSocialLinks(UserSetting setting);
 }

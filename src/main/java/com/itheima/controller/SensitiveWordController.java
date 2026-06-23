@@ -1,5 +1,6 @@
 package com.itheima.controller;
 
+import com.itheima.annotation.RequireAdmin;
 import com.itheima.pojo.Result;
 import com.itheima.service.impl.SensitiveFilterService;
 import com.itheima.utils.ThreadLocalUtil;
@@ -84,6 +85,7 @@ public class SensitiveWordController {
     /**
      * 添加敏感词
      */
+    @RequireAdmin
     @PostMapping("/add")
     public Result<String> addSensitiveWord(@RequestBody Map<String, String> params) {
         try {
@@ -94,9 +96,6 @@ public class SensitiveWordController {
             if (word == null || word.trim().isEmpty()) {
                 return Result.error("敏感词不能为空");
             }
-
-            // 验证权限（只有管理员可以添加敏感词）
-            // 这里需要根据实际业务添加权限验证
 
             sensitiveFilterService.addSensitiveWord(word);
 
@@ -113,6 +112,7 @@ public class SensitiveWordController {
     /**
      * 批量添加敏感词
      */
+    @RequireAdmin
     @PostMapping("/batch-add")
     public Result<String> batchAddSensitiveWords(@RequestBody Map<String, Object> params) {
         try {
@@ -125,10 +125,9 @@ public class SensitiveWordController {
                 return Result.error("敏感词列表不能为空");
             }
 
-            // 验证权限
             sensitiveFilterService.addSensitiveWords(words);
 
-            log.info("用户 {} 批量添加敏感词，数量: {}", userId, words.size());
+            log.info("管理员 {} 批量添加敏感词，数量: {}", userId, words.size());
 
             return Result.success("批量添加成功");
 
@@ -141,6 +140,7 @@ public class SensitiveWordController {
     /**
      * 删除敏感词
      */
+    @RequireAdmin
     @DeleteMapping("/remove/{word}")
     public Result<String> removeSensitiveWord(@PathVariable("word") String word) {
         try {
@@ -151,10 +151,9 @@ public class SensitiveWordController {
                 return Result.error("敏感词不能为空");
             }
 
-            // 验证权限
             sensitiveFilterService.removeSensitiveWord(word);
 
-            log.info("用户 {} 删除敏感词: {}", userId, word);
+            log.info("管理员 {} 删除敏感词: {}", userId, word);
 
             return Result.success("删除成功");
 
@@ -167,16 +166,13 @@ public class SensitiveWordController {
     /**
      * 重新加载敏感词库
      */
+    @RequireAdmin
     @PostMapping("/reload")
     public Result<String> reloadSensitiveWords() {
         try {
-            Map<String, Object> claims = ThreadLocalUtil.get();
-            Integer userId = (Integer) claims.get("id");
-
-            // 验证权限（管理员）
             sensitiveFilterService.reloadSensitiveWords();
 
-            log.info("用户 {} 重新加载敏感词库", userId);
+            log.info("管理员重新加载敏感词库");
 
             return Result.success("重新加载成功");
 
@@ -189,15 +185,30 @@ public class SensitiveWordController {
     /**
      * 获取敏感词统计信息
      */
+    @RequireAdmin
     @GetMapping("/statistics")
     public Result<Map<String, Object>> getStatistics() {
         try {
-            // 验证权限
             Map<String, Object> stats = sensitiveFilterService.getStatistics();
             return Result.success(stats);
 
         } catch (Exception e) {
             log.error("获取敏感词统计信息失败", e);
+            return Result.error("获取失败");
+        }
+    }
+
+    /**
+     * 获取所有自定义敏感词列表
+     */
+    @RequireAdmin
+    @GetMapping("/list")
+    public Result<List<String>> listSensitiveWords() {
+        try {
+            List<String> words = sensitiveFilterService.listCustomWords();
+            return Result.success(words);
+        } catch (Exception e) {
+            log.error("获取敏感词列表失败", e);
             return Result.error("获取失败");
         }
     }
@@ -225,16 +236,17 @@ public class SensitiveWordController {
             }
 
             List<String> sensitiveWords = sensitiveFilterService.findAllSensitiveWords(text);
+            String resultText = filteredText != null ? filteredText : "";
 
             return Result.success(Map.of(
                     "original", text,
-                    "filtered", filteredText,
+                    "filtered", resultText,
                     "sensitiveWords", sensitiveWords,
                     "strategy", strategy,
                     "replacement", replacement,
                     "containsSensitive", !sensitiveWords.isEmpty(),
                     "wordCount", text.length(),
-                    "filteredWordCount", filteredText != null ? filteredText.length() : 0
+                    "filteredWordCount", resultText.length()
             ));
 
         } catch (Exception e) {

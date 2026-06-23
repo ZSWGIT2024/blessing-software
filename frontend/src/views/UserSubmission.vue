@@ -11,25 +11,9 @@
       </div>
     </div>
     
-    <!-- 顶部操作栏：搜索、筛选、排序、上传 -->
+    <!-- 顶部操作栏：筛选、排序 -->
     <div class="top-options">
-      <!-- 左侧：搜索框 -->
-      <div class="search-container">
-        <div class="search-input-wrapper">
-          <input 
-            v-model="searchKeyword"
-            type="text" 
-            placeholder="搜索作品标题、描述或分类..." 
-            class="search-input"
-            @keyup.enter="handleSearch"
-          />
-          <button class="search-button" @click="handleSearch">
-            <span class="iconfont icon-search">搜索</span>
-          </button>
-        </div>
-      </div>
-      
-      <!-- 右侧：类型筛选、排序、上传按钮 -->
+      <!-- 右侧：类型筛选、排序 -->
       <div class="right-actions">
         <!-- 类型筛选下拉框 -->
         <div class="filter-options">
@@ -39,7 +23,7 @@
             <option value="video">仅视频</option>
           </select>
         </div>
-        
+
         <!-- 排序选项 -->
         <div class="sort-options">
           <button class="sort-btn" :class="{ active: sortBy === 'latest' }" @click="changeSort('latest')">
@@ -51,6 +35,9 @@
         </div>
       </div>
     </div>
+
+    <!-- 搜索筛选面板 -->
+    <SearchFilterPanel media-source="submit_media" @search="handlePanelSearch" />
 
     <!-- 返回按钮 -->
     <button class="back-button" @click="goBack">
@@ -190,7 +177,9 @@ import ArtFrame from './ArtFrame.vue'
 import Lightbox from './Lightbox.vue'
 import UserUploads from './UserUploads.vue'
 import VideoModal from './VideoModal.vue' // 引入视频播放器模态框组件
+import SearchFilterPanel from '@/components/SearchFilterPanel.vue'
 import { getSubmitListService } from '@/api/submit' // 导入API
+import { searchMediaByEs } from '@/api/esSearch'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
@@ -223,6 +212,8 @@ const selectedType = ref('all') // 'all', 'image', 'video'
 
 // 新增：搜索相关状态
 const searchKeyword = ref('')
+const searchCategory = ref(null)
+const searchFirstLetter = ref(null)
 const isSearching = ref(false)
 
 // 检查用户是否登录
@@ -319,14 +310,83 @@ const fetchMediaList = async () => {
       order: 'DESC'
     }
     
-    // 如果有搜索关键词，添加到参数中
-    if (searchKeyword.value.trim()) {
-      params.keyword = searchKeyword.value.trim()
+    // 如果有搜索关键词或首字母过滤，优先使用 ES 搜索
+    const needEs = searchKeyword.value.trim() || searchFirstLetter.value
+    if (needEs) {
       isSearching.value = true
+      try {
+        const esRes = await searchMediaByEs({
+          keyword: searchKeyword.value.trim() || '',
+          mediaSource: 'submit_media',
+          mediaType: selectedType.value !== 'all' ? selectedType.value : null,
+          category: searchCategory.value,
+          firstLetter: searchFirstLetter.value,
+          pageNum: currentPage.value,
+          pageSize: pageSize.value,
+          orderBy: sortBy.value === 'latest' ? 'uploadTime' : 'likeCount',
+          status: 'active',
+          isPublic: true
+        })
+
+        if (esRes.code === 0 && esRes.data?.hits?.length > 0) {
+          const esData = esRes.data
+          totalItems.value = esData.totalHits || 0
+          totalPages.value = esData.totalPages || 0
+
+          mediaList.value = esData.hits.map(hit => {
+            const item = hit.content || hit
+            return {
+              _src: 'submit',
+              id: item.id?.replace('submit_media_', ''),
+              title: item.filename,
+              artist: item.username || '匿名用户',
+              image: item.filePath || item.thumbnailPath,
+              thumbnailPath: item.thumbnailPath,
+              year: item.uploadTime ? item.uploadTime.split(' ')[0].split('-')[0] : '',
+              description: item.description,
+              category: item.category,
+              likes: item.likeCount || 0,
+              liked: item.liked,
+              favorited: item.favorited,
+              viewCount: item.viewCount || 0,
+              mediaType: item.mediaType,
+              fileSize: item.fileSize,
+              resolution: item.width && item.height ? `${item.height}x${item.width}` : null,
+              height: item.height,
+              width: item.width,
+              duration: item.duration,
+              uploadTime: item.uploadTime,
+              userId: item.userId,
+              isPublic: item.isPublic,
+              status: item.status,
+              generationResources: item.generationResources,
+              _likeCount: item.likeCount || 0,
+              _uploadTime: item.uploadTime,
+              _highlightTitle: hit.highlights?.filename || null,
+              _highlightDesc: hit.highlights?.description || null,
+              _highlightCategory: hit.highlights?.category || null,
+              _score: hit.score
+            }
+          })
+          return
+        }
+        if (esRes.code === 0 && esRes.data?.hits?.length === 0) {
+          mediaList.value = []
+          totalItems.value = 0
+          totalPages.value = 0
+          return
+        }
+      } catch (esErr) {
+        console.warn('ES 搜索失败，回退到 MySQL 搜索:', esErr)
+      }
     } else {
       isSearching.value = false
     }
-    
+
+    // MySQL fallback（无关键词或 ES 失败时）
+    params.keyword = searchKeyword.value.trim() || undefined
+    params.category = searchCategory.value || undefined
+
     const response = await getSubmitListService(params)
     
     if (response.code === 0) {
@@ -368,6 +428,7 @@ const fetchMediaList = async () => {
         userId: item.userId,
         isPublic: item.isPublic,
         status: item.status,
+        generationResources: item.generationResources,
         _likeCount: item.likeCount || 0,
         _uploadTime: item.uploadTime
       }))
@@ -397,6 +458,15 @@ const handleTypeChange = () => {
 // 新增：处理搜索
 const handleSearch = () => {
   currentPage.value = 1 // 重置到第一页
+  fetchMediaList()
+}
+
+// 处理搜索面板事件
+const handlePanelSearch = ({ keyword, category, firstLetter }) => {
+  searchKeyword.value = keyword || ''
+  searchCategory.value = category || null
+  searchFirstLetter.value = firstLetter || null
+  currentPage.value = 1
   fetchMediaList()
 }
 
@@ -446,6 +516,7 @@ const handleUploadSuccess = (newMedia) => {
       userId: media.userId,
       isPublic: media.isPublic,
       status: 'pending',
+      generationResources: media.generationResources,
       _likeCount: 0,
       _uploadTime: media.uploadTime
     }, ...mediaList.value]
@@ -568,64 +639,15 @@ const goBack = () => {
   width: 90%;
   max-width: 1200px;
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   background: rgba(255, 255, 255, 0.95);
   opacity: 0.8;
-  padding: 15px 20px;
+  padding: 12px 20px;
   border-radius: 12px;
   box-shadow: 0 10px 20px rgba(20, 214, 107, 0.8);
   z-index: 100;
   gap: 20px;
-}
-
-/* 新增：搜索容器样式 */
-.search-container {
-  flex: 1;
-  max-width: 500px;
-}
-
-.search-input-wrapper {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.search-input {
-  flex: 1;
-  padding: 10px 15px;
-  border: 2px solid #35fcd1;
-  border-radius: 25px;
-  font-size: 16px;
-  font-weight: bold;
-  font-style: italic;
-  font-family: 'Noto Sans SC', sans-serif;
-  text-shadow: 1px 1px 1px rgb(60, 121, 235);
-  background: #f8fdff;
-  transition: all 0.3s ease;
-}
-
-.search-input:focus {
-  outline: none;
-  border-color: #fa94c3;
-  box-shadow: 0 0 0 3px rgba(250, 148, 195, 0.1);
-}
-
-.search-button {
-  padding: 10px 20px;
-  background: linear-gradient(135deg, #fa94c3 0%, #50b9b4 100%);
-  color: white;
-  border: none;
-  border-radius: 25px;
-  cursor: pointer;
-  font-family: 'Noto Sans SC', sans-serif;
-  font-weight: 500;
-  transition: all 0.3s ease;
-}
-
-.search-button:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 4px 12px rgba(230, 24, 219, 0.6);
 }
 
 /* 新增：右侧操作区域 */
@@ -915,17 +937,11 @@ const goBack = () => {
 
 @media (max-width: 1200px) {
   .top-options {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 15px;
+    justify-content: center;
   }
-  
-  .search-container {
-    max-width: 100%;
-  }
-  
+
   .right-actions {
-    justify-content: space-between;
+    justify-content: center;
   }
 }
 
@@ -1025,16 +1041,7 @@ const goBack = () => {
     margin: 0 20px;
     padding: 10px;
   }
-  
-  .search-input-wrapper {
-    flex-direction: column;
-  }
-  
-  .search-input,
-  .search-button {
-    width: 100%;
-  }
-  
+
   .type-select {
     width: 100%;
   }
@@ -1148,21 +1155,6 @@ const goBack = () => {
     gap: 10px;
     flex-wrap: wrap;
     justify-content: center;
-  }
-
-  .search-container {
-    flex: 1 1 100%;
-    max-width: 100%;
-  }
-
-  .search-input {
-    font-size: 14px;
-    padding: 10px 16px;
-  }
-
-  .search-button {
-    padding: 10px 18px;
-    font-size: 14px;
   }
 
   .right-actions {

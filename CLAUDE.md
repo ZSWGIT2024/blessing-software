@@ -55,33 +55,42 @@ The Vite dev server proxies `/api/*` → `http://localhost:8080` (strips `/api` 
 - Tokens blacklisted in Redis on logout
 - Rate limiting on login, SMS, friend apply, follow endpoints (Redis-based)
 - IP-based login security with progressive lockout
-- Sensitive word filtering (DFA algorithm) on all user-generated content
+- Passwords hashed with BCrypt (via `BCryptUtil`, Spring Security Crypto)
+- Sensitive word filtering (DFA algorithm) on all user-generated content, runtime-managed via `SensitiveFilterService`
 - CORS configured in `CorsConfig`
 - File upload: 500MB max, type restricted, daily quota per user (VIP-dependent)
 
 ## Architecture
 
-Standard Spring Boot layered backend (~30 controllers, ~46 service impls, ~39 MyBatis mappers) + Vue 3 Composition API frontend.
+Standard Spring Boot layered backend (~33 controllers, ~51 service impls, ~44 MyBatis mappers) + Vue 3 Composition API frontend.
 
 ### Backend Modules
 
 | Module | Key Files |
 |--------|-----------|
 | User/Auth | `UserController`, `AuthService`, `JwtTokenService` |
+| User Settings | `UserSettingController`, `UserSettingService` |
 | Admin | `UserAdminController`, `AdminController`, `StatisticsPanel` |
 | Media/Upload | `MediaController`, `SubmitMediaController`, `AliOssUtil` |
 | Social/Follow/Friend | `SocialController`, `SocialService` |
-| Chat (Group/World) | `ChatWebSocketHandler`, `GroupChat**` |
-| VIP/Payment | `UserVipController`, VIP order processing |
-| Points/Exp/Level | `UserLevelController`, `ExpController` |
+| Chat (Group/World) | `ChatWebSocketHandler`, `GroupChat**`, `WorldChatController` |
+| VIP/Payment | `UserVipController`, `VipConfigController` |
+| Points/Exp/Level | `UserPointsController`, `ExpController`, `UserLevelController` |
 | Comment | `CommentController`, `CommentAdminController` |
+| AvatarFrame | `AvatarFrameController`, `AvatarFrameService` |
+| Danmaku | `VideoDanmakuController`, `VideoDanmakuService` |
+| Report | `ReportService`, `ReportMapper` |
 | Feedback/Emoji/Favorites | `FeedbackController`, `Emoji*`, `Favorite*` |
+| System Message | `SystemMessageController` |
+| Search (Elasticsearch) | `EsSearchController`, `EsSyncService`, `MediaSearchService`, `GroupSearchService`, `UserSearchService` |
+| User Statistics | `UserStatisticsController` |
 
 ### Key Tech Stack
 
-- **Persistence:** MyBatis + MySQL + Redis (Lettuce pool, max 8)
+- **Persistence:** MyBatis + MySQL + Redis (Lettuce pool, max 8) + Elasticsearch 8.x
 - **Auth:** Custom JWT (jjwt + auth0 java-jwt) via `LoginInterceptor`, no Spring Security
 - **Real-time:** WebSocket `/ws/chat` via `ChatWebSocketHandler`
+- **Search:** Elasticsearch 8.x (`spring-boot-starter-data-elasticsearch`), pinyin4j for Chinese pinyin
 - **File Storage:** Aliyun OSS (primary) / local (fallback in test profile)
 - **SMS:** Aliyun Dypns (号码认证服务)
 - **Email:** QQ SMTP via Spring Mail
@@ -156,7 +165,7 @@ Lightbox.vue 和 LightBox2.vue 会同时被 AIGallery.vue 和 UserSubmission.vue
 
 ## Response Style
 
-Keep answers short and direct. No repetitive explanations, no restating the same point in different words. Answer the question and stop.
+Keep answers short and direct. No repetitive explanations, no restating the same point in different words. Answer the question and stop. Never quote large blocks of text the user just sent. Give Linux instructions as single copy-paste command blocks, not split across sections.
 
 ## API Conventions
 

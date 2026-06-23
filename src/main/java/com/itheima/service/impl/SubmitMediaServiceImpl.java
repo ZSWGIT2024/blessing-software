@@ -1274,6 +1274,7 @@ public class SubmitMediaServiceImpl implements SubmitMediaService {
             media.setWall(item.getWall() != null ? item.getWall() :
                     (Math.random() > 0.5 ? "left" : "right"));
             media.setIsPublic(item.getIsPublic() != null ? item.getIsPublic() : true);
+            media.setGenerationResources(item.getGenerationResources());
             media.setUploadIp(request.getUploadIp());
             media.setUploadTime(now);
             media.setUpdateTime(now);

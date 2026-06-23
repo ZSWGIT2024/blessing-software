@@ -1,5 +1,9 @@
 <template>
   <div class="world-chat-wrapper" :style="bgStyle">
+    <div class="online-bar">
+      <span class="online-dot"></span>
+      <span>在线 <strong>{{ onlineCount }}</strong> 人</span>
+    </div>
     <div class="world-messages" ref="messagesContainer" @scroll="handleScroll">
       <template v-for="(msg, idx) in displayMessages" :key="msg.messageId || idx">
         <div class="message" :class="{ 'my-msg': msg.senderId === currentUserId }"
@@ -149,8 +153,12 @@
             </div>
           </div>
         </div>
-        <input class="input-field" v-model="inputText" @keyup.enter="send" placeholder="说点什么..."
-          :disabled="sending">
+        <textarea class="input-field" v-model="inputText"
+          @keydown.enter.exact.prevent="send"
+          @keydown.enter.shift.exact.prevent="inputText += '\n'"
+          @input="autoResizeTextarea"
+          placeholder="说点什么... (Enter发送，Shift+Enter换行)"
+          :disabled="sending" rows="1" ref="inputRef"></textarea>
       </div>
       <button class="send-btn" @click="send" :disabled="sending">发送</button>
     </div>
@@ -166,7 +174,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useUserInfoStore } from '@/stores/userInfo'
 import websocketService from '@/utils/websocket'
@@ -181,6 +189,7 @@ import UserDetail from '@/views/UserDetail.vue'
 const userInfoStore = useUserInfoStore()
 const currentUser = computed(() => userInfoStore.currentUser)
 const currentUserId = computed(() => userInfoStore.currentUser?.id)
+const wsConnected = computed(() => userInfoStore.wsConnected)
 
 const inputText = ref('')
 const sending = ref(false)
@@ -205,8 +214,17 @@ const filteredPhrases = computed(() => commonPhrases.filter(p => p.lang === sele
 // File upload
 const imageInput = ref(null)
 const fileInput = ref(null)
+const inputRef = ref(null)
 const uploadingFiles = ref([])
 const previewUrl = ref(null)
+
+// Auto-resize textarea
+const autoResizeTextarea = (e) => {
+  const el = e?.target || inputRef.value
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = Math.min(el.scrollHeight, 150) + 'px'
+}
 
 // Quoting
 const quotedMessage = ref(null)
@@ -220,6 +238,10 @@ let ctxMenuTimer = null
 // User detail
 const showUserDetailModal = ref(false)
 const selectedUserId = ref(null)
+
+// Online count
+const onlineCount = ref(0)
+const onOnlineCount = (data) => { onlineCount.value = data.count || 0 }
 
 const showUserDetail = (userId) => {
   if (!userId) return
@@ -302,7 +324,9 @@ const send = async () => {
   const quote = quotedMessage.value
   quotedMessage.value = null
   sending.value = true
-  await nextTick(); scrollToBottom()
+  await nextTick()
+  autoResizeTextarea()
+  scrollToBottom()
 
   try {
     const res = await worldChatApi.sendWorldMessage(data)
@@ -450,10 +474,12 @@ const upload = async (file, fileType) => {
       if (ui) ui.progress = 100
       setTimeout(() => { uploadingFiles.value = uploadingFiles.value.filter(f => f.id !== upId) }, 2000)
 
-      // Send WS broadcast for others
+      // 广播给其他在线用户（消息已通过 REST 持久化，仅广播不入库）
       websocketService.sendWorldMessage({
-        content: fd2.contentType === 'image' ? '[图片]' : fd2.contentType === 'video' ? '[视频]' : '[文件]', contentType: ct, messageId: msgId,
-        extraData: { type: 'file', fileUrl: fd2.fileUrl, fileName: fd2.fileName, fileSize: fd2.fileSize, fileType: ct }
+        content: ct === 'image' ? '[图片]' : ct === 'video' ? '[视频]' : '[文件]',
+        contentType: ct, messageId: msgId,
+        extraData: { type: 'file', fileUrl: fd2.fileUrl, fileName: fd2.fileName, fileSize: fd2.fileSize, fileType: ct },
+        _broadcastOnly: true
       })
     } else {
       throw new Error(res.msg || '上传失败')
@@ -560,11 +586,40 @@ onMounted(async () => {
   } catch (_) {}
   scrollToBottom()
   document.addEventListener('click', () => { ctxMenuVisible.value = false; showCommonPhrases.value = false })
+
+  // 监听在线人数变化
+  websocketService.on('onlineCount', onOnlineCount)
+  try {
+    const countRes = await worldChatApi.getOnlineCount()
+    if (countRes.code === 0 && countRes.data) {
+      onlineCount.value = countRes.data.count || 0
+    }
+  } catch (_) {}
+})
+
+onUnmounted(() => {
+  websocketService.off('onlineCount', onOnlineCount)
+})
+
+// WebSocket 连接成功后自动刷新在线人数
+watch(wsConnected, async (connected) => {
+  if (connected) {
+    try {
+      const countRes = await worldChatApi.getOnlineCount()
+      if (countRes.code === 0 && countRes.data) {
+        onlineCount.value = countRes.data.count || 0
+      }
+    } catch (_) {}
+  }
 })
 </script>
 
 <style scoped>
 .world-chat-wrapper { display: flex; flex-direction: column; height: 100%; position: relative; }
+.online-bar { display: flex; align-items: center; gap: 6px; padding: 6px 14px; background: rgba(255,255,255,0.9); border-bottom: 1px solid #eee; font-size: 13px; color: #666; }
+.online-bar strong { color: #ff69b4; }
+.online-dot { width: 8px; height: 8px; border-radius: 50%; background: #52c41a; animation: pulse-dot 2s infinite; }
+@keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 .world-messages { flex: 1; overflow-y: auto; padding: 10px; }
 .scroll-bottom-btn { position: absolute; bottom: 80px; left: 50%; transform: translateX(-50%); padding: 6px 16px; background: #fff; border: 1px solid #ff69b4; border-radius: 16px; color: #ff69b4; font-size: 12px; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.1); z-index: 10; }
 .unread-count-badge { background: #ff4757; color: white; border-radius: 10px; padding: 0 6px; font-size: 10px; margin-left: 4px; }
@@ -618,8 +673,9 @@ onMounted(async () => {
 .input-box { position: relative; flex: 1; min-width: 0; }
 .tool-btn { background: none; border: none; font-size: 18px; cursor: pointer; padding: 4px 6px; border-radius: 6px; color: #ff69b4; }
 .tool-btn:hover { background: #fff0f5; }
-.input-field { width: 100%; padding: 8px; border: 1px solid #f82dee; border-radius: 10px; box-sizing: border-box; }
+.input-field { width: 100%; padding: 8px; border: 1px solid #f82dee; border-radius: 10px; box-sizing: border-box; resize: none; font-family: inherit; font-size: 14px; line-height: 1.4; min-height: 36px; max-height: 150px; overflow-y: auto; }
 .input-field:focus { outline: none; border-color: #ff69b4; }
+.input-field:disabled { background: #f5f5f5; }
 .send-btn { padding: 8px 14px; border: none; border-radius: 10px; background: rgb(141, 188, 233); color: #ff69b4; cursor: pointer; }
 .send-btn:hover { background: #ff69b4; color: #fff; }
 .send-btn:disabled { background: #ccc; cursor: not-allowed; }
@@ -658,7 +714,7 @@ onMounted(async () => {
 .cancel-btn { background: #999; color: white; }
 
 /* Context menu */
-.context-menu { position: fixed; margin-left:-150px; margin-top:-70px; background: white; border: 1px solid #ddd; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); z-index: 3000; min-width: 100px; padding: 4px 0; }
+.context-menu { position: fixed; margin-left:-500px; margin-top:-120px; background: white; border: 1px solid #ddd; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); z-index: 3000; min-width: 100px; padding: 4px 0; }
 .menu-item { padding: 8px 16px; cursor: pointer; font-size: 13px; }
 .menu-item:hover { background: #f5f5f5; }
 .menu-item.danger { color: #ff4757; }

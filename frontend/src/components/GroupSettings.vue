@@ -206,11 +206,11 @@ const loadJoinRequests = async () => {
 }
 
 const saveNickname = async () => {
-  if (!props.groupId || !myNickname.value) return
+  if (!props.groupId || !loaded.value) return
   try {
-    await groupChatApi.setMyNickname(props.groupId, myNickname.value)
+    await groupChatApi.setMyNickname(props.groupId, myNickname.value || '')
     ElMessage.success('我的群内昵称已保存')
-    await roomStore.fetchGroupInfo(props.groupId)
+    await roomStore.fetchGroupMembers(props.groupId)
   } catch (e) { ElMessage.error('保存失败') }
 }
 
@@ -274,6 +274,7 @@ const handleCropConfirm = async (croppedFile) => {
 }
 const loadGroupInfo = async () => {
   if (!props.groupId) return
+  await roomStore.fetchGroupMembers(props.groupId)
   const info = await roomStore.fetchGroupInfo(props.groupId)
   if (info) {
     Object.assign(form, {

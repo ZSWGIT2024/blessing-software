@@ -29,6 +29,11 @@ export default defineConfig({
       //     console.log('代理请求到:', proxyReq.path);
       //   });
       // }
+      },
+      '/ws': {
+        target: 'ws://localhost:8080',
+        ws: true,
+        changeOrigin: true
       }
     }
   },

@@ -30,7 +30,9 @@
     </div>
 
     <div class="art-info">
-      <h3 class="art-title">{{ artwork.title }}</h3>
+      <h3 class="art-title">
+        <HighlightText :highlights="artwork._highlightTitle" :text="artwork.title" />
+      </h3>
       <span class="art-artist">{{ artwork.artist }}</span>
       <div class="art-meta">
         <span class="art-type">{{ artwork.mediaType === 'video' ? '视频' : '图片' }}</span>
@@ -64,6 +66,7 @@ import * as favoriteApi from '@/api/favoriteApi'
 import { ElMessage } from 'element-plus'
 import { useGlobalCoinToast } from '@/composables/useCoinToast'
 import ShareModal from '@/components/ShareModal.vue'
+import HighlightText from '@/components/HighlightText.vue'
 
 const props = defineProps({ artwork: { type: Object, required: true } })
 const userStore = useUserInfoStore()
@@ -227,7 +230,7 @@ const handleClick = (artwork) => {
   top: 10px;
   left: 10px;
   background-color: rgba(255, 0, 0, 0.7);
-  box-shadow: 5px 5px 8px rgba(6, 240, 96, 0.8);
+  box-shadow: 0px 0px 20px rgba(6, 240, 96, 0.8);
   color: white;
   padding: 6px 10px;
   border-radius: 4px;
@@ -380,8 +383,8 @@ const handleClick = (artwork) => {
   font-weight: bold;
   font-family: 'Courier New', Courier, monospace;
   font-style: italic;
-  color: #ee1be3;
-  text-shadow: 1px 1px 1px #2fc6e0;
+  color: #094de0;
+  text-shadow: 10px 10px 20px #2fc6e0;
 }
 
 .art-meta {

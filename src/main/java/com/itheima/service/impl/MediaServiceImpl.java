@@ -1304,6 +1304,7 @@ public class MediaServiceImpl implements MediaService {
             m.setCategory(item.getCategory());
             m.setWall(item.getWall() != null ? item.getWall() : (Math.random() > 0.5 ? "left" : "right"));
             m.setIsPublic(item.getIsPublic() != null ? item.getIsPublic() : true);
+            m.setGenerationResources(item.getGenerationResources());
             m.setUploadIp(request.getUploadIp());
             m.setUploadTime(now); m.setUpdateTime(now);
             m.setViewCount(0); m.setLikeCount(0); m.setStatus("pending");

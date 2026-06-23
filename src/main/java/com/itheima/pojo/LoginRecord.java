@@ -32,6 +32,11 @@ public class LoginRecord {
     private String phone;
 
     /**
+     * 邮箱
+     */
+    private String email;
+
+    /**
      * 登录类型：password, code, token
      */
     private String loginType;

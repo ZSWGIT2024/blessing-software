@@ -55,13 +55,21 @@ public class UserStatisticsServiceImpl implements UserStatisticsService {
             event.setEventTime(LocalDateTime.now());
             event.setEventData(objectMapper.writeValueAsString(eventData));
 
-            // 获取客户端信息
-            if (request != null) {
-                String ip = getClientIp();
-                event.setIpAddress(ip);
-                event.setLocation("未知");
-                event.setDeviceInfo(request.getHeader("User-Agent"));
+            // 获取客户端信息：优先从 eventData 取（支持异步线程），request 作兜底
+            String ip = extractFromEventData(eventData, "loginIp", "registerIp", "ip");
+            String deviceInfo = extractFromEventData(eventData, "userAgent");
+            String location = extractFromEventData(eventData, "loginLocation", "registerLocation");
+            if (ip == null || deviceInfo == null) {
+                try {
+                    if (ip == null) ip = getClientIp();
+                    if (deviceInfo == null) deviceInfo = request.getHeader("User-Agent");
+                } catch (Exception e) {
+                    log.debug("异步线程中无法获取请求信息: {}", e.getMessage());
+                }
             }
+            if (ip != null) event.setIpAddress(ip);
+            event.setLocation(location != null ? location : "未知");
+            if (deviceInfo != null) event.setDeviceInfo(deviceInfo);
 
             userStatisticsMapper.insertUserEvent(event);
 
@@ -448,6 +456,20 @@ public class UserStatisticsServiceImpl implements UserStatisticsService {
         }
 
         return ip;
+    }
+
+    /**
+     * 从 eventData 中按优先级查找字符串值（用于异步线程中读取已传入的请求信息）
+     */
+    private String extractFromEventData(Map<String, Object> eventData, String... keys) {
+        if (eventData == null) return null;
+        for (String key : keys) {
+            Object value = eventData.get(key);
+            if (value instanceof String && !((String) value).isEmpty()) {
+                return (String) value;
+            }
+        }
+        return null;
     }
 
     /**

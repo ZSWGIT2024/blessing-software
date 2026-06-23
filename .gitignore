@@ -59,6 +59,8 @@ bootstrap-prod.yml
 !application-sample.properties   # 只允许保留示例配置
 # 敏感词文件
 sensitive-words.txt
+履歴経験説明書.txt
+プロジェクト経験_改訂版.txt
 
 # ========== Maven / Gradle 本地仓库 ==========
 repository/

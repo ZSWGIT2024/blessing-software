@@ -86,16 +86,42 @@
               <button class="btn-delete" @click="removeFile(f.id)">{{ f.status === 'uploading' ? '取消' : '删除' }}</button>
             </div>
           </div>
+          <!-- AI生成信息 → 右侧并行展示 -->
+          <div v-if="!f.isVideo" class="card-gen-side" :class="{ 'has-info': f.hasGenerationInfo }">
+            <template v-if="f.hasGenerationInfo">
+              <button class="gen-side-toggle" @click="f.showGenInfo = !f.showGenInfo">
+                {{ f.showGenInfo ? '收起 ▲' : '查看生成信息 ▼' }}
+              </button>
+              <div v-if="f.showGenInfo" class="gen-side-detail">
+                <div class="gen-side-field">
+                  <div class="gen-side-label">正面提示词 <button class="gen-side-copy" @click="copyGenText(f.generationResources, 'positivePrompt', '正面提示词')">复制</button></div>
+                  <textarea v-model="f.editPositivePrompt" class="gen-side-textarea" rows="2"></textarea>
+                </div>
+                <div class="gen-side-field">
+                  <div class="gen-side-label">负面提示词 <button class="gen-side-copy" @click="copyGenText(f.generationResources, 'negativePrompt', '负面提示词')">复制</button></div>
+                  <textarea v-model="f.editNegativePrompt" class="gen-side-textarea" rows="2"></textarea>
+                </div>
+                <div class="gen-side-params">
+                  <span class="gen-side-params-label">参数</span>
+                  <span class="gen-side-params-text" v-html="formatGenParamsSummary(f.generationResources)"></span>
+                </div>
+                <button class="gen-side-copy-all" @click="copyAllGenText(f.generationResources)">一键复制全部</button>
+              </div>
+            </template>
+            <div v-else class="gen-side-empty">无生成资源信息</div>
+          </div>
         </div>
       </div>
 
       <!-- Bottom Bar -->
       <div v-if="files.length > 0" class="bottom-bar">
-      <p class="warning-tag">***请注意根据实际情况选择全选按钮***</p>
+      <p class="warning-tag">*同一批次的作品需统一为AI或非AI生成，请勿混合上传*</p>
         <div class="bottom-options">
           <label class="checkbox-label" @click="globalIsAI = !globalIsAI">
             <span title="全选按钮" class="checkbox-box" :class="{ checked: globalIsAI }">{{ globalIsAI ? '☑' : '☐' }}</span> 是否AI生成作品
           </label>
+          <span v-if="globalIsAI" class="ai-badge">本批次将标记为AI作品</span>
+          <span v-else class="non-ai-badge">本批次将标记为网络资源，AI作品请勾选左侧</span>
           <label class="checkbox-label" @click="globalIsPublic = !globalIsPublic">
             <span title="全选按钮" class="checkbox-box" :class="{ checked: globalIsPublic }">{{ globalIsPublic ? '☑' : '☐' }}</span> 是否公开展示作品
           </label>
@@ -168,6 +194,8 @@
                 <li><b>版权要求：</b>使用AI工具生成的作品，您需确认所使用的AI模型服务条款允许将生成内容用于公开发布。若使用了特定艺术家的风格或作品作为输入，需确保不侵犯原作者的权益。平台建议在上传时标记为"AI生成作品"</li>
                 <li><b>法律合规：</b>禁止利用AI生成任何违法违规内容，包括但不限于：色情/软色情内容、暴力恐怖内容、政治敏感内容、虚假信息（如伪造的新闻图片、虚假人物肖像）、歧视性内容。违者将按违规处理条款严肃处理，情节严重者将移交相关执法部门</li>
                 <li><b>标识要求：</b>根据相关法规要求，AI生成或合成的内容应当以显著方式标识。上传AI作品时请勾选"是否AI生成作品"，平台将自动添加AI标识</li>
+                <li><b>批次统一：</b>同一批次上传的所有作品必须统一标记为AI作品或非AI作品，<b>无法混合上传</b>。如需同时上传AI和非AI作品，请分批操作</li>
+                <li><b>智能识别：</b>平台会自动解析AI生成图片中的提示词等生成信息。若图片包含AI生成信息但未勾选"是否AI生成作品"，系统将提示警告，且作品可能在审核时被直接拒绝</li>
               </ul>
             </div>
             <div class="guide-section warning">
@@ -190,7 +218,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserInfoStore } from '@/stores/userInfo'
 import { batchMediaService } from '@/api/media'
@@ -198,6 +226,8 @@ import { batchSubmitService } from '@/api/submit'
 import { compressImage } from '@/utils/compressImage'
 import { useGlobalCoinToast } from '@/composables/useCoinToast'
 import CoverCropper from '@/components/CoverCropper.vue'
+import { useImageThumbnail } from '@/composables/useImageThumbnail'
+import { extractGenerationParams } from '@/utils/pngMetadata'
 
 const emit = defineEmits(['close', 'upload-success'])
 const userInfoStore = useUserInfoStore()
@@ -210,6 +240,7 @@ const submitResult = ref(null)
 const showGuidelines = ref(false)
 const coinToast = useGlobalCoinToast()
 const showCoverCropper = ref(false)
+const { generateThumbnail } = useImageThumbnail()
 const pendingCoverFile = ref(null)
 const pendingCoverEntry = ref(null)
 
@@ -276,6 +307,16 @@ const fetchDailyInfo = async () => {
 }
 
 onMounted(() => { fetchDailyInfo() })
+
+// 监听 globalIsAI 开关，检测已有文件是否包含AI生成信息但未勾选
+watch(globalIsAI, (newVal) => {
+  if (!newVal) {
+    const aiFiles = files.filter(f => f.hasGenerationInfo)
+    if (aiFiles.length > 0) {
+      ElMessage.warning(`检测到 ${aiFiles.length} 个文件包含AI生成信息但未勾选"是否AI生成作品"，审核时可能被拒绝，请勾选左侧复选框`)
+    }
+  }
+})
 
 const triggerFileInput = () => fileInput.value?.click()
 const handleDrop = (e) => { isDragOver.value = false; addFiles(Array.from(e.dataTransfer.files)) }
@@ -352,12 +393,26 @@ const startUpload = async (file) => {
     previewUrl: null, fileObj: file, controller: null,
     editName: '', editDesc: '', editCategory: '生活随拍',
     thumbnailUrl: null, isVideo,
-    width: null, height: null
+    width: null, height: null,
+    generationResources: null, hasGenerationInfo: false,
+    showGenInfo: false, editPositivePrompt: '', editNegativePrompt: ''
   })
   if (file.type.startsWith('image/')) {
     entry.previewUrl = URL.createObjectURL(file)
     extractImageDimensions(file).then(dims => {
       if (dims) { entry.width = dims.width; entry.height = dims.height }
+    }).catch(() => {})
+    // 提取AI生成资源信息（PNG tEXt chunks）
+    extractGenerationParams(file).then(params => {
+      if (params) {
+        entry.generationResources = JSON.stringify(params)
+        entry.hasGenerationInfo = true
+        entry.editPositivePrompt = params.positivePrompt || ''
+        entry.editNegativePrompt = params.negativePrompt || ''
+        if (!globalIsAI.value) {
+          ElMessage.warning(`"${file.name}" 包含AI生成信息但未勾选"是否AI生成作品"，请勾选复选框避免审核被拒`)
+        }
+      }
     }).catch(() => {})
   }
   files.push(entry)
@@ -471,6 +526,39 @@ function extractImageDimensions(file) {
   })
 }
 
+// 生成信息辅助函数
+function parseGenResources(raw) {
+  if (!raw) return null
+  try { return typeof raw === 'string' ? JSON.parse(raw) : raw } catch { return null }
+}
+function formatGenParamsSummary(raw) {
+  const d = parseGenResources(raw)
+  if (!d) return '无'
+  const parts = []
+  if (d.steps != null) parts.push(`Steps: ${d.steps}`)
+  if (d.sampler) parts.push(`Sampler: ${d.sampler}`)
+  if (d.seed != null) parts.push(`Seed: ${d.seed}`)
+  if (d.model) parts.push(`Model: ${d.model}`)
+  if (d.size) parts.push(`Size: ${d.size}`)
+  if (d.cfgScale != null) parts.push(`CFG: ${d.cfgScale}`)
+  return parts.join(' | ') || '（查看详情）'
+}
+function copyGenText(raw, field, label) {
+  const d = parseGenResources(raw)
+  if (!d || !d[field]) { ElMessage.warning('没有可复制的内容'); return }
+  navigator.clipboard.writeText(String(d[field])).then(() => ElMessage.success(label + ' 已复制'))
+    .catch(() => { const ta = document.createElement('textarea'); ta.value = d[field]; ta.style.cssText = 'position:fixed;left:-9999px'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); ElMessage.success(label + ' 已复制') })
+}
+function copyAllGenText(raw) {
+  import('@/utils/pngMetadata').then(({ formatParamsAsText }) => {
+    const d = parseGenResources(raw)
+    if (!d) { ElMessage.warning('没有可复制的内容'); return }
+    const text = formatParamsAsText(d)
+    navigator.clipboard.writeText(text).then(() => ElMessage.success('全部生成信息已复制'))
+      .catch(() => { const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;left:-9999px'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); ElMessage.success('全部生成信息已复制') })
+  })
+}
+
 const formatEta = (s) => { if (s <= 0) return ''; if (s < 60) return Math.ceil(s) + '秒'; return Math.ceil(s / 60) + '分钟' }
 
 const submitAll = async () => {
@@ -479,10 +567,33 @@ const submitAll = async () => {
   submitting.value = true; submitResult.value = null
 
   try {
+    // ★ 为图片自动生成并上传缩略图（直传 OSS，失败不影响主文件）
+    for (const entry of ready) {
+      if (!entry.isVideo && entry.fileObj?.type?.startsWith('image/') && !entry.thumbnailUrl) {
+        try {
+          const thumbFile = await generateThumbnail(entry.fileObj)
+          const result = await uploadToOss(thumbFile, new AbortController(), () => {})
+          if (result) entry.thumbnailUrl = result.fileUrl
+        } catch (_) {
+          // 缩略图生成或上传失败，不影响主文件
+        }
+      }
+    }
+
     const items = ready.map(f => {
       let cat = f.editCategory || '生活随拍'
       if (globalIsAI.value && !cat.includes('(AI)')) cat = '(AI)' + cat
       const fObj = f.fileObj
+      // 合并用户编辑后的生成资源信息
+      let genRes = null
+      if (f.generationResources) {
+        try {
+          const parsed = typeof f.generationResources === 'string' ? JSON.parse(f.generationResources) : f.generationResources
+          if (f.editPositivePrompt !== undefined) parsed.positivePrompt = f.editPositivePrompt
+          if (f.editNegativePrompt !== undefined) parsed.negativePrompt = f.editNegativePrompt
+          genRes = JSON.stringify(parsed)
+        } catch { genRes = f.generationResources }
+      }
       return {
         fileUrl: f.fileUrl,
         fileName: f.editName || f.name,
@@ -496,7 +607,8 @@ const submitAll = async () => {
         width: f.width || null,
         height: f.height || null,
         wall: Math.random() > 0.5 ? 'left' : 'right',
-        thumbnailPath: f.thumbnailUrl || null
+        thumbnailPath: f.thumbnailUrl || null,
+        generationResources: genRes
       }
     })
 
@@ -608,6 +720,24 @@ onUnmounted(() => {
 .cover-change-btn:hover { background: rgba(76,175,80,0.9); }
 
 .card-edit { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+/* 右侧生成信息面板 */
+.card-gen-side { width: 260px; flex-shrink: 0; border-left: 1px solid #eee; padding-left: 10px; margin-left: 4px; display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
+.card-gen-side.has-info { }
+.gen-side-toggle { background: none; border: none; color: #ff69b4; cursor: pointer; font-size: 11px; padding: 2px 0; text-align: left; }
+.gen-side-toggle:hover { color: #e83e8c; }
+.gen-side-detail { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow-y: auto; }
+.gen-side-field { display: flex; flex-direction: column; gap: 2px; }
+.gen-side-label { font-size: 9px; color: #999; display: flex; justify-content: space-between; align-items: center; }
+.gen-side-textarea { padding: 2px 4px; border: 1px solid #e8e8e8; border-radius: 3px; font-size: 10px; resize: none; outline: none; font-family: monospace; line-height: 1.3; min-height: 32px; }
+.gen-side-textarea:focus { border-color: #ff69b4; }
+.gen-side-copy { font-size: 8px; padding: 0 4px; border-radius: 2px; border: 1px solid #e0e0e0; background: #f8f8f8; color: #999; cursor: pointer; }
+.gen-side-copy:hover { background: #e8e8e8; color: #555; }
+.gen-side-params { display: flex; gap: 4px; align-items: baseline; }
+.gen-side-params-label { font-size: 9px; color: #999; white-space: nowrap; }
+.gen-side-params-text { font-size: 10px; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gen-side-copy-all { font-size: 10px; padding: 2px 8px; border-radius: 4px; border: 1px solid #ff69b4; background: #fff; color: #ff69b4; cursor: pointer; align-self: flex-start; transition: all 0.15s; }
+.gen-side-copy-all:hover { background: #ff69b4; color: #fff; }
+.gen-side-empty { color: #ccc; font-size: 11px; text-align: center; padding: 10px 0; }
 .edit-field { display: flex; flex-direction: column; gap: 1px; }
 .edit-field label { font-size: 10px; color: #888; font-weight: 500; }
 .edit-field input, .edit-field textarea, .edit-field select {
@@ -627,11 +757,26 @@ onUnmounted(() => {
 .checkbox-label { display: flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; font-size: 13px; color: #555; }
 .checkbox-box { font-size: 15px; color: #888; }
 .checkbox-box.checked { color: #ff69b4; }
+.ai-badge { font-size: 11px; color: #1890ff; background: #e6f7ff; padding: 2px 8px; border-radius: 10px; margin-left: 4px; }
+.non-ai-badge { font-size: 11px; color: #fa8c16; background: #fff7e6; padding: 2px 8px; border-radius: 10px; margin-left: 4px; }
 .bottom-right { display: flex; align-items: center; gap: 14px; }
 .file-count { color: #666; font-size: 12px; }
 .btn-submit { padding: 8px 28px; border: none; border-radius: 8px; background: linear-gradient(135deg, #fa94c3, #50b9b4); color: white; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.3s; }
 .btn-submit:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn-submit:not(:disabled):hover { transform: translateY(-2px); box-shadow: 0 4px 15px rgba(250,148,195,0.4); }
+/* 生成信息卡片内嵌 */
+.card-gen-info { margin-top: 4px; border-top: 1px dashed #e0e0e0; padding-top: 4px; }
+.gen-toggle { background: none; border: none; color: #ff69b4; cursor: pointer; font-size: 11px; padding: 2px 0; }
+.gen-toggle:hover { color: #e83e8c; }
+.gen-detail { margin-top: 4px; display: flex; flex-direction: column; gap: 4px; }
+.gen-field { display: flex; flex-direction: column; gap: 1px; }
+.gen-field label { font-size: 10px; color: #888; font-weight: 500; display: flex; justify-content: space-between; align-items: center; }
+.gen-textarea { padding: 3px 6px; border: 1px solid #e0e0e0; border-radius: 4px; font-size: 10px; resize: vertical; min-height: 28px; outline: none; font-family: monospace; }
+.gen-textarea:focus { border-color: #ff69b4; }
+.gen-copy-sm, .gen-copy-all-sm { font-size: 9px; padding: 1px 6px; border-radius: 3px; border: 1px solid #ddd; background: #f5f5f5; color: #888; cursor: pointer; }
+.gen-copy-sm:hover, .gen-copy-all-sm:hover { background: #e0e0e0; color: #333; }
+.gen-copy-all-sm { border-color: #ff69b4; color: #ff69b4; }
+.gen-params-compact { font-size: 10px; color: #666; padding: 2px 4px; background: #fafafa; border-radius: 4px; white-space: nowrap; overflow-x: auto; }
 .submit-result { padding: 6px 24px; text-align: center; font-size: 13px; }
 .result-ok { background: #e8f5e9; color: #2e7d32; }
 .result-err { background: #ffebee; color: #c62828; }

@@ -79,11 +79,29 @@ public class LoginRecordServiceImpl implements LoginRecordService {
     public Map<String, Object> getLoginStatistics() {
         Map<String, Object> stats = new HashMap<>();
 
-        stats.put("weekStats", loginRecordMapper.selectLoginStats());
+        Map<String, Object> weekStats = loginRecordMapper.selectLoginStats();
+        stats.put("weekStats", weekStats);
         stats.put("dailyStats", loginRecordMapper.selectDailyStats());
         stats.put("locationStats", loginRecordMapper.selectLocationStats());
         stats.put("todayLoginCount", loginRecordMapper.countTodayLogin());
         stats.put("abnormalLogins", loginRecordMapper.selectMultiIpLogins());
+
+        // 计算登录失败率和今日失败次数
+        if (weekStats != null) {
+            Object totalObj = weekStats.get("total");
+            Object failObj = weekStats.get("fail_count");
+            long total = totalObj instanceof Number ? ((Number) totalObj).longValue() : 0;
+            long fails = failObj instanceof Number ? ((Number) failObj).longValue() : 0;
+            if (total > 0) {
+                stats.put("failRate", String.format("%.1f%%", fails * 100.0 / total));
+            } else {
+                stats.put("failRate", "0%");
+            }
+        } else {
+            stats.put("failRate", "0%");
+        }
+        Long todayFails = loginRecordMapper.countTodayFails();
+        stats.put("todayFails", todayFails != null ? todayFails : 0);
 
         return stats;
     }

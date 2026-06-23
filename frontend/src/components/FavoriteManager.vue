@@ -337,7 +337,7 @@ const loadFavorites = async (forceRefresh = false) => {
     if (currentFolderId.value) params.folderId = currentFolderId.value
     const res = await favoriteApi.getFavorites(params)
     if (res.code === 0) {
-      favorites.value = res.data?.items || res.data || []
+      favorites.value = Array.isArray(res.data?.items) ? res.data.items : []
       totalPages.value = Math.ceil((favorites.value.length) / pageSize) || 1
     }
     if (!currentFolderId.value) {

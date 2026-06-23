@@ -250,4 +250,8 @@ public interface ChatGroupMemberMapper {
      */
     @Select("SELECT COUNT(*) FROM chat_group_member WHERE group_id = #{groupId} AND role = #{role} AND leave_time IS NULL")
     int countByRole(@Param("groupId") String groupId, @Param("role") String role);
+
+    /** 获取用户所在的所有群ID列表 */
+    @Select("SELECT group_id FROM chat_group_member WHERE user_id = #{userId} AND leave_time IS NULL")
+    List<String> selectGroupIdsByMember(@Param("userId") Integer userId);
 }

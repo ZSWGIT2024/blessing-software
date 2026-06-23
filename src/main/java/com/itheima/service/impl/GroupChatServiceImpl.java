@@ -631,6 +631,11 @@ public class GroupChatServiceImpl implements GroupChatService {
                     message.setExtraData(objectMapper.writeValueAsString(extraData));
                 } catch (Exception ignored) {
                 }
+                // 从 extraData 中提取 fileId 关联到 chat_group_message.file_id
+                Object fileIdObj = extraData.get("fileId");
+                if (fileIdObj instanceof Number) {
+                    message.setFileId(((Number) fileIdObj).longValue());
+                }
             }
 
             messageMapper.insert(message);

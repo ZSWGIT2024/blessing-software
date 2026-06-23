@@ -1,5 +1,5 @@
 // sensitiveApi.js
-import request from '@/utils/request'
+import request from '@/utils/requests'
 
 // 检查敏感词
 export const checkSensitiveWords = (text) => {
@@ -29,6 +29,11 @@ export const removeSensitiveWord = (word) => {
 // 重新加载词库
 export const reloadSensitiveWords = () => {
   return request.post('/sensitive/reload')
+}
+
+// 获取自定义敏感词列表
+export const getSensitiveWords = () => {
+  return request.get('/sensitive/list')
 }
 
 // 获取统计信息

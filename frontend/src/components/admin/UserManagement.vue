@@ -306,6 +306,7 @@ import {
   updateUserCoinsService,
   updateUserLevelService
 } from '@/api/adminUser'
+import { searchUserByEs } from '@/api/esSearch'
 import {
   adminSetMute,
   adminSetBan,
@@ -371,19 +372,58 @@ onMounted(() => {
 const loadUsers = async () => {
   try {
     loading.value = true
+
+    // 有关键词时优先使用 ES 搜索
+    if (searchParams.keyword?.trim()) {
+      try {
+        const esRes = await searchUserByEs({
+          keyword: searchParams.keyword.trim(),
+          status: searchParams.status || null,
+          vipType: searchParams.vipType || null,
+          minLevel: searchParams.minLevel || null,
+          maxLevel: searchParams.maxLevel || null,
+          pageNum: pagination.page,
+          pageSize: pageSize.value
+        })
+        if (esRes.code === 0 && esRes.data?.hits) {
+          userList.value = esRes.data.hits.map(hit => {
+            const u = hit.content || hit
+            return {
+              ...u,
+              _highlightUsername: hit.highlights?.username || null,
+              _highlightNickname: hit.highlights?.nickname || null,
+              _highlightPhone: hit.highlights?.phone || null,
+              _highlightEmail: hit.highlights?.email || null,
+              _score: hit.score
+            }
+          })
+          pagination.total = esRes.data.totalHits || 0
+          pagination.totalPages = esRes.data.totalPages || 0
+          return
+        }
+      } catch (esErr) {
+        console.warn('ES 用户搜索失败，回退:', esErr)
+      }
+    }
+
+    // MySQL fallback
     const params = {
-      ...searchParams,
+      keyword: searchParams.keyword || undefined,
+      status: searchParams.status || undefined,
+      vipType: searchParams.vipType || undefined,
+      minLevel: searchParams.minLevel || undefined,
+      maxLevel: searchParams.maxLevel || undefined,
       page: pagination.page,
       size: pageSize.value
     }
-    
+
     // 移除空值参数
     Object.keys(params).forEach(key => {
-      if (params[key] === '' || params[key] === null) {
+      if (params[key] === '' || params[key] === null || params[key] === undefined) {
         delete params[key]
       }
     })
-    
+
     const response = await getUserListService(params)
     if (response.code === 0) {
       userList.value = response.data.users || []

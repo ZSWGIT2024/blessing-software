@@ -2,6 +2,7 @@ package com.itheima.controller;
 
 import com.itheima.dto.ChatFileDTO;
 import com.itheima.dto.WorldMessageDTO;
+import com.itheima.mapper.UserMapper;
 import com.itheima.pojo.GroupChatFile;
 import com.itheima.pojo.Result;
 import com.itheima.service.WorldChatService;
@@ -23,6 +24,7 @@ public class WorldChatController {
 
     private final WorldChatService worldChatService;
     private final FileUploadService fileUploadService;
+    private final UserMapper userMapper;
 
     @PostMapping("/message/send")
     public Result<Map<String, Object>> sendWorldMessage(@RequestBody Map<String, Object> params) {
@@ -41,6 +43,14 @@ public class WorldChatController {
             @RequestParam(required = false, value = "lastMessageId") String lastMessageId,
             @RequestParam(defaultValue = "50", value = "pageSize") int pageSize) {
         return worldChatService.getWorldMessages(lastMessageId, pageSize);
+    }
+
+    @GetMapping("/online-count")
+    public Result<Map<String, Object>> getOnlineCount() {
+        // 从 DB 读取在线用户数，与 Dashboard 保持一致的数据源
+        Map<String, Object> stats = userMapper.getUserStats();
+        Object onlineUsers = stats != null ? stats.get("online_users") : 0;
+        return Result.success(Map.of("count", onlineUsers != null ? onlineUsers : 0));
     }
 
     @PostMapping("/message/withdraw")

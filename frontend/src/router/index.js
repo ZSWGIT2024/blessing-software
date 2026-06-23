@@ -65,6 +65,8 @@ const routes = [
         { path: 'comments', component: () => import('@/components/admin/AdminComments.vue'), name: 'admin-comments' },
         { path: 'coin-analytics', component: () => import('@/components/admin/CoinAnalytics.vue'), name: 'admin-coin-analytics' },
         { path: 'feedback', component: FeedbackManagement, name: 'admin-feedback' },
+        { path: 'sensitive-words', component: () => import('@/components/admin/SensitiveWordManagement.vue'), name: 'admin-sensitive-words' },
+        { path: 'chat', component: () => import('@/components/admin/AdminChatManagement.vue'), name: 'admin-chat' },
         { path: '', name: 'admin-default', redirect: { name: 'admin-review' } }
       ]
     }

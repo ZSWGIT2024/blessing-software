@@ -60,8 +60,14 @@ public class WorldChatServiceImpl implements WorldChatService {
             }
 
             String fileUrl = null;
-            if (extraData != null && extraData.containsKey("fileUrl")) {
-                fileUrl = (String) extraData.get("fileUrl");
+            if (extraData != null) {
+                if (extraData.containsKey("fileUrl")) {
+                    fileUrl = (String) extraData.get("fileUrl");
+                } else if (extraData.containsKey("imageUrl")) {
+                    fileUrl = (String) extraData.get("imageUrl");
+                } else if (extraData.containsKey("url")) {
+                    fileUrl = (String) extraData.get("url");
+                }
             }
 
             ChatWorldMessage message = new ChatWorldMessage();

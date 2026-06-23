@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import * as groupChatApi from '@/api/groupChatApi'
+import { searchGroupByEs } from '@/api/esSearch'
 import websocketService from '@/utils/websocket'
 
 /**
@@ -116,6 +117,24 @@ export const useRoomStore = defineStore('room', () => {
   // ==================== Actions ====================
 
   const searchGroups = async (keyword) => {
+    // 优先使用 ES 搜索
+    try {
+      const esRes = await searchGroupByEs({ keyword, pageNum: 1, pageSize: 50 })
+      if (esRes.code === 0 && esRes.data?.hits) {
+        return esRes.data.hits.map(hit => {
+          const item = hit.content || hit
+          return {
+            ...item,
+            _highlightName: hit.highlights?.name || null,
+            _highlightDesc: hit.highlights?.description || null,
+            _score: hit.score
+          }
+        })
+      }
+    } catch (e) {
+      console.warn('ES 群聊搜索失败，回退:', e)
+    }
+    // MySQL fallback
     const res = await groupChatApi.searchGroups(keyword)
     if (res.code === 0) {
       return res.data || []

@@ -11,6 +11,7 @@
         :visible="show"
         :video-id="video?.id"
         :media-source="mediaSource"
+        :duration="video?.duration"
       />
 
       <!-- 右上角工具栏 -->

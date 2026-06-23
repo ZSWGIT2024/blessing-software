@@ -45,4 +45,19 @@ public interface ChatWorldMessageMapper {
     int deleteExcess(@Param("keepCount") int keepCount);
 
     List<WorldMessageDTO> selectRecentWithUser(@Param("limit") int limit);
+
+    // ==================== 管理员查询 ====================
+    List<com.itheima.dto.WorldMessageAdminDTO> selectPageForAdmin(@Param("offset") Integer offset,
+                                                                   @Param("limit") Integer limit,
+                                                                   @Param("contentType") String contentType,
+                                                                   @Param("keyword") String keyword,
+                                                                   @Param("isDeleted") Boolean isDeleted,
+                                                                   @Param("startDate") String startDate,
+                                                                   @Param("endDate") String endDate);
+
+    long countForAdmin(@Param("contentType") String contentType,
+                       @Param("keyword") String keyword,
+                       @Param("isDeleted") Boolean isDeleted,
+                       @Param("startDate") String startDate,
+                       @Param("endDate") String endDate);
 }

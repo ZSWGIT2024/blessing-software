@@ -12,7 +12,14 @@ public interface UserSettingService {
     UserSetting getPrivacyForUser(Integer userId);
 
     /** 用户保存自己的隐私设置 */
-    Result savePrivacy(Integer userId, String profileVisibility, String postVisibility, Boolean allowStrangerMessages);
+    Result savePrivacy(Integer userId, String profileVisibility, String postVisibility,
+                       Boolean allowStrangerMessages, String socialLinksVisibility);
+
+    /** 保存社交链接 */
+    Result saveSocialLinks(Integer userId, String socialLinks, String visibility);
+
+    /** 获取其他用户的社交链接（带隐私校验） */
+    UserSetting getSocialLinksForUser(Integer viewerId, Integer targetUserId);
 
     /** 管理员设置禁言 */
     Result setMute(Integer adminId, Integer userId, String reason, Integer durationHours);

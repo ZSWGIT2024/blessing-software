@@ -45,7 +45,7 @@ public class UserController {
     @PostMapping(value = "/register", produces = "application/json")
     public Result<Map<String, Object>> register(
             @RequestParam("account") String account,
-            @Pattern(regexp = "^[a-zA-Z0-9_.]{5,16}$")
+            @Pattern(regexp = "^[a-f0-9]{64}$")
             @RequestParam("password") String password,
             @RequestParam(required = false, value = "code") String code,
             @RequestParam(required = false, value = "registerSource", defaultValue = "web") String registerSource) {
@@ -85,7 +85,7 @@ public class UserController {
                message = "登录过于频繁，请稍后再试")
     public Result<Map<String, Object>> login(
             @RequestParam("account") String account,
-            @Pattern(regexp = "^[a-zA-Z0-9_.]{5,16}$")
+            @Pattern(regexp = "^[a-f0-9]{64}$")
             @RequestParam("password") String password,
             @RequestParam(required = false, value = "captchaUuid") String captchaUuid,
             @RequestParam(required = false, value = "captchaCode") String captchaCode,

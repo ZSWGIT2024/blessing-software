@@ -18,10 +18,10 @@ public interface SubmitMediaMapper {
      */
     @Insert("INSERT INTO submit_media (user_id, media_type, filename, original_name, file_path, " +
             "file_size,thumbnail_path,height,width,duration,wall, mime_type, description, category, is_public, upload_ip, " +
-            "upload_time, update_time, status) " +
+            "upload_time, update_time, status, generation_resources) " +
             "VALUES (#{userId}, #{mediaType}, #{filename}, #{originalName}, #{filePath}, " +
             "#{fileSize},#{thumbnailPath},#{height},#{width},#{duration},#{wall}, #{mimeType}, #{description}, #{category}, #{isPublic}, #{uploadIp}, " +
-            "#{uploadTime}, #{updateTime}, #{status})")
+            "#{uploadTime}, #{updateTime}, #{status}, #{generationResources})")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(UserMedia userMedia);
 

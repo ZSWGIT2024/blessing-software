@@ -125,4 +125,85 @@
         WHERE user_id = #{userId} AND friend_id = #{friendId}
     </update>
 
+    <!-- 管理员分页查询私聊消息 -->
+    <select id="selectChatMessagePageForAdmin" resultType="com.itheima.dto.ChatMessageAdminDTO">
+        SELECT
+            cm.id,
+            cm.message_id AS messageId,
+            cm.sender_id AS senderId,
+            u1.username AS senderName,
+            u1.avatar AS senderAvatar,
+            cm.receiver_id AS receiverId,
+            u2.username AS receiverName,
+            u2.avatar AS receiverAvatar,
+            cm.chat_type AS chatType,
+            cm.content_type AS contentType,
+            cm.content,
+            cm.original_content AS originalContent,
+            cm.status,
+            cm.is_deleted AS isDeleted,
+            cm.is_read AS isRead,
+            cm.is_filtered AS isFiltered,
+            cm.file_id AS fileId,
+            cf.file_name AS fileName,
+            cf.file_path AS filePath,
+            cf.file_type AS fileType,
+            cf.file_size AS fileSize,
+            cf.thumbnail_path AS thumbnailPath,
+            cm.extra_data AS extraData,
+            cm.read_time AS readTime,
+            cm.withdraw_time AS withdrawTime,
+            cm.create_time AS createTime
+        FROM chat_message cm
+        LEFT JOIN user u1 ON cm.sender_id = u1.id
+        LEFT JOIN user u2 ON cm.receiver_id = u2.id
+        LEFT JOIN chat_file cf ON cm.file_id = cf.id
+        <where>
+            <if test="contentType != null and contentType != ''">
+                AND cm.content_type = #{contentType}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND cm.content LIKE CONCAT('%', #{keyword}, '%')
+            </if>
+            <if test="chatType != null and chatType != ''">
+                AND cm.chat_type = #{chatType}
+            </if>
+            <if test="isDeleted != null">
+                AND cm.is_deleted = #{isDeleted}
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND cm.create_time &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND cm.create_time &lt;= #{endDate}
+            </if>
+        </where>
+        ORDER BY cm.create_time DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countChatMessageForAdmin" resultType="long">
+        SELECT COUNT(*) FROM chat_message cm
+        <where>
+            <if test="contentType != null and contentType != ''">
+                AND cm.content_type = #{contentType}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND cm.content LIKE CONCAT('%', #{keyword}, '%')
+            </if>
+            <if test="chatType != null and chatType != ''">
+                AND cm.chat_type = #{chatType}
+            </if>
+            <if test="isDeleted != null">
+                AND cm.is_deleted = #{isDeleted}
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND cm.create_time &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND cm.create_time &lt;= #{endDate}
+            </if>
+        </where>
+    </select>
+
 </mapper>

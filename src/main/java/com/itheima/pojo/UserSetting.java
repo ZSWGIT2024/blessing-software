@@ -54,6 +54,13 @@ public class UserSetting {
     /** 执行封禁的管理员ID */
     private Integer banSetById;
 
+    // ===== 社交链接 =====
+    /** 社交链接（JSON字符串）: {douyin, xiaohongshu, bilibili, libai, other} */
+    private String socialLinks;
+
+    /** 社交链接可见性: public / friends / private */
+    private String socialLinksVisibility;
+
     // ===== 时间戳 =====
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;

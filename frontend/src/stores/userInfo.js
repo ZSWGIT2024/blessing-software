@@ -569,6 +569,8 @@ const adminRole = ref(false)//是否管理员
         localStorage.setItem('bio', currentUser.value.bio);
         localStorage.setItem('isOnline', currentUser.value.isOnline);
         localStorage.setItem('level', currentUser.value.level);
+        localStorage.setItem('exp', currentUser.value.exp);
+        localStorage.setItem('coinBalance', currentUser.value.coinBalance);
         localStorage.setItem('uploadCount', currentUser.value.uploadCount);
         localStorage.setItem('likedCount', currentUser.value.likedCount);
         localStorage.setItem('viewCount', currentUser.value.viewCount);
@@ -596,6 +598,8 @@ const adminRole = ref(false)//是否管理员
         localStorage.removeItem('bio');
         localStorage.removeItem('isOnline');
         localStorage.removeItem('level');
+        localStorage.removeItem('exp');
+        localStorage.removeItem('coinBalance');
         localStorage.removeItem('uploadCount');
         localStorage.removeItem('likedCount');
         localStorage.removeItem('viewCount');
