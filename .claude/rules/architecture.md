@@ -2,7 +2,7 @@
 
 ## Backend (`src/main/java/com/itheima/`)
 
-Standard Spring Boot layered architecture with ~30 controllers, ~46 service impls, ~39 mappers (MyBatis XML):
+Standard Spring Boot layered architecture with ~33 controllers, ~51 service impls, ~44 mappers (MyBatis XML):
 
 | Layer | Package | Role |
 |-------|---------|------|
@@ -10,11 +10,13 @@ Standard Spring Boot layered architecture with ~30 controllers, ~46 service impl
 | Service | `service/` + `impl/` | Business logic |
 | Mapper | `mapper/` | MyBatis data access (`mapper/*.xml` in resources) |
 | Entity | `pojo/` | Domain objects |
+| Document | `document/` | Elasticsearch document models |
+| Repository (ES) | `es/` | Elasticsearch repositories |
 | DTO | `dto/` | Request/response objects |
 | Config | `config/` | Spring config classes |
 | WebSocket | `websocket/` | Real-time messaging |
 
-**Key modules:** Article/Category, Comment, Media/Upload, User/Auth, Social/Follow/Friend, Group/World Chat, VIP/Payment, Points/Exp/Level, Admin, Feedback, Emoji, Favorites, Danmaku, AvatarFrame.
+**Key modules:** Article/Category, Comment, Media/Upload, User/Auth, Social/Follow/Friend, Group/World Chat, VIP/Payment, Points/Exp/Level, Admin, Feedback, Emoji, Favorites, Danmaku, AvatarFrame, Search (Elasticsearch).
 
 **Auth:** Custom JWT via `LoginInterceptor` (not Spring Security). `AuthService` issues tokens, `ThreadLocalUtil` stores user claims.
 

@@ -74,6 +74,8 @@
                 <p>上传时间: {{ currentMedia.uploadTime || currentMedia.year }}</p>
               </div>
             </div>
+            <!-- AI生成资源信息 -->
+            <GenerationResources :generationResources="currentMedia.generationResources" />
             <!-- 评论区 -->
             <div class="panel-comments">
               <CommentPanel v-if="currentMedia.id" :key="currentMedia.id" :mediaId="currentMedia.id" :media-source="isAI ? 'user_media' : 'submit_media'" />
@@ -139,6 +141,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useUserInfoStore } from '@/stores/userInfo'
 import CommentPanel from '@/components/CommentPanel.vue'
+import GenerationResources from '@/components/GenerationResources.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { updateMediaService, deleteMediaService, toggleLikeService, incrementMediaViewService, checkMediaLikeStatusService } from '@/api/media'
 import { toggleLikeSubmitService, incrementSubmitViewService, checkSubmitLikeStatusService, updateSubmitService, deleteSubmitService } from '@/api/submit'
@@ -455,8 +458,8 @@ defineExpose({ open, close })
   left: 50%;
   transform: translateX(-50%);
   width: 100vw;
-  height: 95vh;
-  background-color: rgba(0, 0, 0, 0.6);
+  height: 85vh;
+  background-color: rgba(0, 0, 0, 0.5);
   z-index: 5000;
 }
 
@@ -492,6 +495,7 @@ defineExpose({ open, close })
   object-fit: contain;
   user-select: none;
   -webkit-user-drag: none;
+  box-shadow: 0 0 100px rgba(37, 238, 63, 0.9);
 }
 
 .caption {

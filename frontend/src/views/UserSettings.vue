@@ -20,7 +20,7 @@
           </div>
           <div class="setting-item">
             <div class="setting-label">手机号码</div>
-            <div class="setting-value">{{ user.phone.replace(user.phone.substring(3, 7),'****') || '未绑定' }}</div>
+            <div class="setting-value">{{ displayPhone }}</div>
             <button class="setting-action" @click="showChangePhone = true">修改手机号</button>
           </div>
           <div class="setting-item">
@@ -37,27 +37,24 @@
           </div>
         </div>
 
-        <!-- 隐私设置 -->
-<!--        <div v-if="activeTab === 'privacy'" class="privacy-settings">-->
-<!--          <div class="setting-item">-->
-<!--            <div class="setting-label">公开展示手机号码</div>-->
-<!--            <div class="setting-value">-->
-<!--              <label class="switch">-->
-<!--                <input type="checkbox" v-model="privacySettings.showPhone">-->
-<!--                <span class="slider round"></span>-->
-<!--              </label>-->
-<!--            </div>-->
-<!--          </div>-->
-<!--          <div class="setting-item">-->
-<!--            <div class="setting-label">公开展示邮箱地址</div>-->
-<!--            <div class="setting-value">-->
-<!--              <label class="switch">-->
-<!--                <input type="checkbox" v-model="privacySettings.showEmail">-->
-<!--                <span class="slider round"></span>-->
-<!--              </label>-->
-<!--            </div>-->
-<!--          </div>-->
-<!--        </div>-->
+        <!-- 社交链接 -->
+        <div v-if="activeTab === 'social'" class="social-links">
+          <div class="setting-item" v-for="platform in platforms" :key="platform.key">
+            <div class="setting-label">{{ platform.label }}</div>
+            <div class="setting-value">
+              <a v-if="!platform.editing && platform.value" :href="platform.value" target="_blank" class="link-text">{{ platform.value }}</a>
+              <span v-if="!platform.editing && !platform.value" class="empty-hint">未填写</span>
+              <input v-if="platform.editing" v-model="platform.editValue" :placeholder="platform.placeholder" class="link-input" />
+            </div>
+            <button v-if="!platform.editing" class="setting-action" @click="startEdit(platform)">编辑</button>
+            <template v-if="platform.editing">
+              <button class="setting-action save-btn" @click="savePlatform(platform)">保存</button>
+              <button class="setting-action cancel-btn" @click="cancelEdit(platform)">取消</button>
+            </template>
+          </div>
+          <button class="save-all-btn" @click="saveAllLinks" :disabled="socialSaving">{{ socialSaving ? '保存中...' : '保存全部链接' }}</button>
+        </div>
+
       </div>
     </div>
 
@@ -73,11 +70,12 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useUserInfoStore } from '@/stores/userInfo'
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useRouter } from 'vue-router'
 import { userLogoutService, userInfoService, deleteAccountService } from '@/api/user'
+import { getMySettings, saveSocialLinks } from '@/api/userSetting'
 import { useTokenStore } from '@/stores/token'
 import ChangePassword from './ChangePassword.vue'
 import ChangeAccount from './ChangeAccount.vue'
@@ -94,7 +92,7 @@ const showChangeEmail = ref(false)
 const activeTab = ref('account');
 const tabs = ref([
   { id: 'account', name: '账户设置' },
-  // { id: 'privacy', name: '隐私设置' }
+  { id: 'social', name: '社交链接' }
 ]);
 
 const user = computed(() => ({
@@ -115,6 +113,12 @@ const displayEmail = computed(() => {
   return email.replace(email.substring(3, 7), '****')
 });
 
+const displayPhone = computed(() => {
+  const phone = userStore.currentUser?.phone || ''
+  if (!phone) return '未绑定'
+  return phone.replace(phone.substring(3, 7), '****')
+});
+
 const refreshUser = async () => {
   try {
     const res = await userInfoService()
@@ -128,13 +132,79 @@ const refreshUser = async () => {
   }
 }
 
-const privacySettings = ref({
-  showPhone: false,
-  showEmail: false
-});
-const notificationSettings = ref({
-  systemMessages: true
-});
+const socialSaving = ref(false)
+
+const platforms = ref([
+  { key: 'douyin', label: '抖音', value: '', editValue: '', editing: false, placeholder: 'https://v.douyin.com/...' },
+  { key: 'xiaohongshu', label: '小红书', value: '', editValue: '', editing: false, placeholder: 'https://www.xiaohongshu.com/...' },
+  { key: 'bilibili', label: 'B站', value: '', editValue: '', editing: false, placeholder: 'https://space.bilibili.com/...' },
+  { key: 'libai', label: 'LibAI', value: '', editValue: '', editing: false, placeholder: 'https://www.libai.com/...' },
+  { key: 'other', label: '其他网站', value: '', editValue: '', editing: false, placeholder: 'https://...' }
+])
+
+const loadSocialLinks = async () => {
+  try {
+    const res = await getMySettings()
+    if (res.code === 0 && res.data) {
+      const raw = res.data.socialLinks
+      if (raw) {
+        const links = typeof raw === 'string' ? JSON.parse(raw) : raw
+        platforms.value.forEach(p => {
+          p.value = links[p.key] || ''
+          p.editValue = p.value
+        })
+      }
+    }
+  } catch (_) {}
+}
+
+const startEdit = (platform) => {
+  platform.editValue = platform.value
+  platform.editing = true
+}
+
+const cancelEdit = (platform) => {
+  platform.editValue = platform.value
+  platform.editing = false
+}
+
+const savePlatform = async (platform) => {
+  platform.value = platform.editValue
+  platform.editing = false
+  await persistLinks()
+}
+
+const saveAllLinks = async () => {
+  platforms.value.forEach(p => {
+    if (p.editing) {
+      p.value = p.editValue
+      p.editing = false
+    }
+  })
+  await persistLinks()
+}
+
+const persistLinks = async () => {
+  socialSaving.value = true
+  try {
+    const links = {}
+    platforms.value.forEach(p => { links[p.key] = p.value || '' })
+    const res = await saveSocialLinks({ socialLinks: JSON.stringify(links) })
+    if (res.code === 0) {
+      ElMessage.success('社交链接已保存')
+    } else {
+      ElMessage.error(res.msg || '保存失败')
+    }
+  } catch (_) {
+    ElMessage.error('保存失败')
+  } finally {
+    socialSaving.value = false
+  }
+}
+
+onMounted(() => {
+  loadSocialLinks()
+})
 
 const goToAdmin = () => {
   router.push('/admin')
@@ -373,5 +443,79 @@ input:checked+.slider {
 
 input:checked+.slider:before {
   transform: translateX(26px);
+}
+
+/* 社交链接样式 */
+.social-links .link-text {
+  color: #667eea;
+  text-decoration: none;
+  word-break: break-all;
+  font-size: 13px;
+}
+
+.social-links .link-text:hover {
+  text-decoration: underline;
+  color: #e83e8c;
+}
+
+.social-links .empty-hint {
+  color: #ccc;
+  font-style: italic;
+  font-size: 13px;
+}
+
+.social-links .link-input {
+  width: 100%;
+  max-width: 320px;
+  padding: 6px 10px;
+  border: 1px solid #ffb6c1;
+  border-radius: 6px;
+  font-size: 13px;
+  outline: none;
+}
+
+.social-links .link-input:focus {
+  border-color: #e83e8c;
+}
+
+.save-btn {
+  background-color: #52c41a !important;
+  margin-left: 6px;
+}
+
+.save-btn:hover {
+  background-color: #389e0d !important;
+}
+
+.cancel-btn {
+  background-color: #ccc !important;
+  margin-left: 4px;
+}
+
+.cancel-btn:hover {
+  background-color: #999 !important;
+}
+
+.save-all-btn {
+  display: block;
+  width: 100%;
+  margin-top: 20px;
+  padding: 12px;
+  background: #ff85a2;
+  color: white;
+  border: none;
+  border-radius: 20px;
+  font-size: 16px;
+  cursor: pointer;
+  transition: background 0.3s;
+}
+
+.save-all-btn:hover {
+  background-color: #e83e8c;
+}
+
+.save-all-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 </style>

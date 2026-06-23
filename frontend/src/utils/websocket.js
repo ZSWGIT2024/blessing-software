@@ -109,19 +109,19 @@ class WebSocketService {
                 })
                 break
 
-            case 'online':
-                // 用户在线状态
+            case 'user_status':
+                // 用户在线/离线状态变更
                 this.notifyMessageHandlers('userOnline', {
-                    userId: senderId,
-                    online: true
+                    userId: data.userId,
+                    online: data.status === 'online'
                 })
                 break
 
-            case 'offline':
-                // 用户离线状态
-                this.notifyMessageHandlers('userOnline', {
-                    userId: senderId,
-                    online: false
+            case 'online_count':
+                // 在线人数变化
+                this.notifyMessageHandlers('onlineCount', {
+                    count: data.count,
+                    timestamp: data.timestamp
                 })
                 break
 

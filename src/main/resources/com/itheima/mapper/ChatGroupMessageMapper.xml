@@ -26,7 +26,7 @@
             cgm.message_id,
             cgm.group_id,
             cgm.sender_id,
-            u.username AS sender_name,
+            COALESCE(cgmem.nickname_in_group, u.username) AS sender_name,
             u.avatar AS sender_avatar,
             cgm.content_type,
             cgm.content,
@@ -39,6 +39,7 @@
             (SELECT COUNT(*) FROM chat_group_member WHERE group_id = cgm.group_id AND leave_time IS NULL) AS total_members
         FROM chat_group_message cgm
         LEFT JOIN user u ON cgm.sender_id = u.id
+        LEFT JOIN chat_group_member cgmem ON cgm.group_id = cgmem.group_id AND cgm.sender_id = cgmem.user_id AND cgmem.leave_time IS NULL
         WHERE cgm.group_id = #{groupId} AND cgm.is_deleted = 0
         <if test="lastMessageId != null and lastMessageId != ''">
             AND cgm.create_time &lt; (
@@ -47,6 +48,83 @@
         </if>
         ORDER BY cgm.create_time DESC
         LIMIT #{pageSize}
+    </select>
+
+    <!-- 管理员分页查询群聊消息 -->
+    <select id="selectPageForAdmin" resultType="com.itheima.dto.GroupMessageAdminDTO">
+        SELECT
+            cgm.id,
+            cgm.message_id AS messageId,
+            cgm.group_id AS groupId,
+            cgm.sender_id AS senderId,
+            u.username AS senderName,
+            u.avatar AS senderAvatar,
+            cgm.content_type AS contentType,
+            cgm.content,
+            cgm.original_content AS originalContent,
+            cgm.file_id AS fileId,
+            gf.file_name AS fileName,
+            gf.file_path AS filePath,
+            gf.file_type AS fileType,
+            gf.file_size AS fileSize,
+            gf.thumbnail_path AS thumbnailPath,
+            cgm.extra_data AS extraData,
+            cgm.status,
+            cgm.is_deleted AS isDeleted,
+            cgm.is_filtered AS isFiltered,
+            cgm.filtered_words AS filteredWords,
+            cgm.mention_all AS mentionAll,
+            cgm.withdraw_time AS withdrawTime,
+            cgm.create_time AS createTime
+        FROM chat_group_message cgm
+        LEFT JOIN user u ON cgm.sender_id = u.id
+        LEFT JOIN group_file gf ON cgm.file_id = gf.id
+        <where>
+            <if test="contentType != null and contentType != ''">
+                AND cgm.content_type = #{contentType}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND cgm.content LIKE CONCAT('%', #{keyword}, '%')
+            </if>
+            <if test="groupId != null and groupId != ''">
+                AND cgm.group_id = #{groupId}
+            </if>
+            <if test="isDeleted != null">
+                AND cgm.is_deleted = #{isDeleted}
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND cgm.create_time &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND cgm.create_time &lt;= #{endDate}
+            </if>
+        </where>
+        ORDER BY cgm.create_time DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countForAdmin" resultType="long">
+        SELECT COUNT(*) FROM chat_group_message cgm
+        <where>
+            <if test="contentType != null and contentType != ''">
+                AND cgm.content_type = #{contentType}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND cgm.content LIKE CONCAT('%', #{keyword}, '%')
+            </if>
+            <if test="groupId != null and groupId != ''">
+                AND cgm.group_id = #{groupId}
+            </if>
+            <if test="isDeleted != null">
+                AND cgm.is_deleted = #{isDeleted}
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND cgm.create_time &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND cgm.create_time &lt;= #{endDate}
+            </if>
+        </where>
     </select>
 
 </mapper>

@@ -5,8 +5,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 /**
  * BCrypt密码加密工具类
- * 提供更安全的密码加密和验证功能
- * 相比MD5，BCrypt具有以下优势：
+ * 提供密码加密和验证功能
  * 1. 内置盐值，每次加密结果不同
  * 2. 可调节计算成本，对抗暴力破解
  * 3. 慢速哈希，增加破解难度

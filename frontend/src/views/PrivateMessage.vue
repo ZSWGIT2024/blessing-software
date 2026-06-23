@@ -403,8 +403,10 @@
             </div>
 
             <textarea v-model="newMessage" @keydown.enter.exact.prevent="sendTextMessage"
-              @keydown.enter.shift.exact.prevent="newMessage += '\n'" placeholder="输入消息... (Enter发送，Shift+Enter换行)"
-              rows="3" ref="messageInput"></textarea>
+              @keydown.enter.shift.exact.prevent="newMessage += '\n'"
+              @input="autoResizeTextarea"
+              placeholder="输入消息... (Enter发送，Shift+Enter换行)"
+              rows="2" ref="messageInput"></textarea>
 
             <div class="input-actions">
               <button @click="sendTextMessage" :disabled="!newMessage.trim()" class="send-btn">
@@ -890,6 +892,14 @@ const selectCommonPhrase = (phrase) => {
   sendTextMessage()
 }
 
+// Auto-resize textarea
+const autoResizeTextarea = (e) => {
+  const el = e?.target || messageInput.value
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = Math.min(el.scrollHeight, 150) + 'px'
+}
+
 // 修改原有的 sendTextMessage 函数，添加引用消息处理
 const sendTextMessage = async () => {
   if (!newMessage.value.trim() || !activeContact.value || !currentUserId.value) return
@@ -953,6 +963,7 @@ const sendTextMessage = async () => {
 
     newMessage.value = ''
     quotedMessage.value = null
+    nextTick(() => autoResizeTextarea())
     updateContactLastMessage(messageContent)
 
     // 停止输入状态
@@ -2866,6 +2877,9 @@ const handleResize = () => {
   background: #fff9fa;
   color: #333;
   font-family: inherit;
+  min-height: 44px;
+  max-height: 150px;
+  overflow-y: auto;
 }
 
 .input-box textarea:focus {
@@ -3012,7 +3026,7 @@ const handleResize = () => {
   background: white;
   border: 1px solid #ffecef;
   border-radius: 8px;
-  box-shadow: 0 2px 12px rgba(255, 105, 180, 0.2);
+  box-shadow: 0 2px 12px rgba(218, 84, 151, 0.4);
   z-index: 2100;
   min-width: 140px;
   overflow: hidden;

@@ -5,7 +5,7 @@
       <div class="setting-section">
         <h3>个人资料可见性</h3>
         <div class="setting-item">
-          <div class="setting-label">个人主页</div>
+          <div class="setting-label">用户信息</div>
           <select v-model="privacy.profileVisibility" class="setting-control">
             <option value="public">公开</option>
             <option value="friends">仅好友</option>
@@ -13,8 +13,16 @@
           </select>
         </div>
         <div class="setting-item">
-          <div class="setting-label">动态</div>
+          <div class="setting-label">投稿作品/动态</div>
           <select v-model="privacy.postVisibility" class="setting-control">
+            <option value="public">公开</option>
+            <option value="friends">仅好友</option>
+            <option value="private">仅自己</option>
+          </select>
+        </div>
+        <div class="setting-item">
+          <div class="setting-label">社交链接</div>
+          <select v-model="privacy.socialLinksVisibility" class="setting-control">
             <option value="public">公开</option>
             <option value="friends">仅好友</option>
             <option value="private">仅自己</option>
@@ -46,6 +54,7 @@ import { getMySettings, savePrivacy } from '@/api/userSetting'
 const privacy = ref({
   profileVisibility: 'public',
   postVisibility: 'public',
+  socialLinksVisibility: 'public',
   allowStrangerMessages: true
 })
 
@@ -57,6 +66,7 @@ onMounted(async () => {
     if (res.code === 0 && res.data) {
       privacy.value.profileVisibility = res.data.profileVisibility || 'public'
       privacy.value.postVisibility = res.data.postVisibility || 'public'
+      privacy.value.socialLinksVisibility = res.data.socialLinksVisibility || 'public'
       privacy.value.allowStrangerMessages = res.data.allowStrangerMessages !== false
     }
   } catch (_) {}
@@ -68,6 +78,7 @@ const saveSettings = async () => {
     const res = await savePrivacy({
       profileVisibility: privacy.value.profileVisibility,
       postVisibility: privacy.value.postVisibility,
+      socialLinksVisibility: privacy.value.socialLinksVisibility,
       allowStrangerMessages: privacy.value.allowStrangerMessages
     })
     if (res.code === 0) {

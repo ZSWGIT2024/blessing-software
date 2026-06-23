@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
@@ -193,7 +194,14 @@ public class FavoriteServiceImpl implements FavoriteService {
         // 查缓存（仅首页）
         if (pageNum == 1) {
             Object cached = favoriteCacheService.getCachedFavorites(userId, folderId, pageNum, pageSize);
-            if ("EMPTY".equals(cached)) return new PageBean<>();
+            if ("EMPTY".equals(cached)) {
+                PageBean<Favorite> emptyPageBean = new PageBean<>();
+                emptyPageBean.setItems(new ArrayList<>());
+                emptyPageBean.setTotal(0L);
+                emptyPageBean.setPageNum(pageNum);
+                emptyPageBean.setPageSize(pageSize);
+                return emptyPageBean;
+            }
             if (cached instanceof PageBean) return (PageBean<Favorite>) cached;
         }
 

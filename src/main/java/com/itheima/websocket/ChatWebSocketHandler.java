@@ -26,6 +26,9 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
+import org.springframework.scheduling.annotation.Scheduled;
+
+import jakarta.annotation.PostConstruct;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
@@ -44,6 +47,9 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     // 存储用户与session的映射（一个用户可能有多个session，比如多设备登录）
     private static final Map<Integer, Map<String, WebSocketSession>> userSessions = new ConcurrentHashMap<>();
 
+    // 记录每个用户最后心跳时间（用于检测僵死连接）
+    private static final Map<Integer, Long> lastHeartbeat = new ConcurrentHashMap<>();
+
     private final OfflineMessageService offlineMessageService;
     private final ObjectMapper objectMapper;
     private final SocialService socialService;
@@ -55,6 +61,15 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     private final WorldChatService worldChatService;
     private final RateLimitService rateLimitService;
     private final SensitiveFilterService sensitiveFilterService;
+
+    /**
+     * 服务器启动时重置所有在线状态（避免旧实例残留的 online 状态）
+     */
+    @PostConstruct
+    public void resetStaleOnlineStatus() {
+        int updated = userMapper.resetAllOnlineStatus();
+        log.info("服务器启动：已重置 {} 个用户的在线状态为离线", updated);
+    }
 
     /**
      * 连接建立后的回调
@@ -72,11 +87,17 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
         log.info("用户 {} 已连接WebSocket，当前在线人数: {}", userId, onlineSessions.size());
 
+        // 记录心跳时间
+        lastHeartbeat.put(userId, System.currentTimeMillis());
+
         // 更新用户在线状态
         userMapper.updateUserOnlineStatus(userId, "online");
 
-        // 广播用户上线消息给所有好友
+        // 广播用户上线消息给好友和群聊成员
         broadcastUserStatus(userId, "online");
+
+        // 广播在线人数变化
+        broadcastOnlineCount();
 
         // 发送连接成功消息给客户端
         Map<String, Object> welcomeMsg = new HashMap<>();
@@ -293,6 +314,10 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
      * 处理心跳
      */
     private void handlePing(WebSocketSession session) throws Exception {
+        Integer userId = (Integer) session.getAttributes().get("userId");
+        if (userId != null) {
+            lastHeartbeat.put(userId, System.currentTimeMillis());
+        }
         Map<String, Object> pong = new HashMap<>();
         pong.put("type", "pong");
         pong.put("timestamp", System.currentTimeMillis());
@@ -316,21 +341,19 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     }
 
     /**
-     * 广播用户状态变化
+     * 广播用户状态变化给好友和群聊成员
      */
     private void broadcastUserStatus(Integer userId, String status) throws Exception {
-        // 获取用户的所有好友
+        Map<String, Object> statusMsg = new HashMap<>();
+        statusMsg.put("type", "user_status");
+        statusMsg.put("userId", userId);
+        statusMsg.put("status", status);
+        statusMsg.put("timestamp", System.currentTimeMillis());
+        String statusJson = objectMapper.writeValueAsString(statusMsg);
+
+        // 1. 广播给在线好友
         Result<List<FriendRelationDTO>> friendsResult = socialService.getFriendList(userId);
         if (friendsResult.getCode() == 0 && friendsResult.getData() != null) {
-            Map<String, Object> statusMsg = new HashMap<>();
-            statusMsg.put("type", "user_status");
-            statusMsg.put("userId", userId);
-            statusMsg.put("status", status);
-            statusMsg.put("timestamp", System.currentTimeMillis());
-
-            String statusJson = objectMapper.writeValueAsString(statusMsg);
-
-            // 给每个在线的好友发送状态更新
             for (FriendRelationDTO friend : friendsResult.getData()) {
                 WebSocketSession friendSession = onlineSessions.get(friend.getFriendId());
                 if (friendSession != null && friendSession.isOpen()) {
@@ -338,6 +361,131 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
                 }
             }
         }
+
+        // 2. 广播给群聊中的在线成员
+        try {
+            List<String> userGroups = groupMemberMapper.selectGroupIdsByMember(userId);
+            if (userGroups != null) {
+                for (String groupId : userGroups) {
+                    List<Integer> memberIds = groupMemberMapper.selectMemberIdsByGroup(groupId);
+                    if (memberIds != null) {
+                        for (Integer memberId : memberIds) {
+                            if (!memberId.equals(userId)) {
+                                WebSocketSession memberSession = onlineSessions.get(memberId);
+                                if (memberSession != null && memberSession.isOpen()) {
+                                    memberSession.sendMessage(new TextMessage(statusJson));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.debug("广播群聊状态变化失败 userId={}: {}", userId, e.getMessage());
+        }
+    }
+
+    /** 获取当前在线人数 */
+    public static int getOnlineCount() {
+        return onlineSessions.size();
+    }
+
+    /** 广播在线人数变化给所有在线用户 */
+    private void broadcastOnlineCount() {
+        Map<String, Object> countMsg = new HashMap<>();
+        countMsg.put("type", "online_count");
+        countMsg.put("count", onlineSessions.size());
+        countMsg.put("timestamp", System.currentTimeMillis());
+        try {
+            String countJson = objectMapper.writeValueAsString(countMsg);
+            for (WebSocketSession session : onlineSessions.values()) {
+                try {
+                    if (session.isOpen()) {
+                        session.sendMessage(new TextMessage(countJson));
+                    }
+                } catch (Exception e) {
+                    log.debug("广播在线人数失败: {}", e.getMessage());
+                }
+            }
+        } catch (Exception e) {
+            log.error("构建在线人数消息失败", e);
+        }
+    }
+
+    /**
+     * 定时清理僵死连接（超过90秒无心跳的会话）
+     */
+    public void cleanupStaleSessions() {
+        long now = System.currentTimeMillis();
+        long timeout = 90_000; // 90秒超时
+        List<Integer> staleUserIds = new java.util.ArrayList<>();
+
+        for (Map.Entry<Integer, Long> entry : lastHeartbeat.entrySet()) {
+            if (now - entry.getValue() > timeout) {
+                staleUserIds.add(entry.getKey());
+            }
+        }
+
+        for (Integer userId : staleUserIds) {
+            WebSocketSession session = onlineSessions.get(userId);
+            if (session != null) {
+                try {
+                    log.warn("清理僵死连接: userId={}", userId);
+                    session.close(CloseStatus.SESSION_NOT_RELIABLE);
+                } catch (Exception e) {
+                    log.error("关闭僵死连接失败 userId={}", userId, e);
+                }
+                // 从 userSessions 中移除该 session
+                Map<String, WebSocketSession> sessions = userSessions.get(userId);
+                if (sessions != null) {
+                    sessions.remove(session.getId());
+                    if (sessions.isEmpty()) {
+                        userSessions.remove(userId);
+                        onlineSessions.remove(userId);
+                        lastHeartbeat.remove(userId);
+                        userMapper.updateUserOnlineStatus(userId, "offline");
+                        try {
+                            broadcastUserStatus(userId, "offline");
+                        } catch (Exception ex) {
+                            log.debug("广播离线状态失败: {}", ex.getMessage());
+                        }
+                    } else {
+                        // 仍有其他活跃会话，切换到剩余会话
+                        WebSocketSession remaining = sessions.values().iterator().next();
+                        onlineSessions.put(userId, remaining);
+                    }
+                } else {
+                    onlineSessions.remove(userId);
+                    lastHeartbeat.remove(userId);
+                }
+            } else {
+                lastHeartbeat.remove(userId);
+            }
+        }
+
+        if (!staleUserIds.isEmpty()) {
+            log.info("已清理 {} 个僵死连接，当前在线人数: {}", staleUserIds.size(), onlineSessions.size());
+            broadcastOnlineCount();
+        }
+    }
+
+    /**
+     * 获取用户在群中的昵称（nickname_in_group）
+     * <p>
+     * 用于群聊消息中优先展示群内昵称，未设置时返回null由调用方回退到全局昵称/用户名。
+     * </p>
+     */
+    private String getGroupNickname(Integer userId, String groupId) {
+        try {
+            var member = groupMemberMapper.selectByGroupAndUser(groupId, userId);
+            if (member != null && member.getNicknameInGroup() != null
+                    && !member.getNicknameInGroup().isBlank()) {
+                return member.getNicknameInGroup();
+            }
+        } catch (Exception e) {
+            log.error("获取群昵称失败 userId:{}, groupId:{}", userId, groupId, e);
+        }
+        return null;
     }
 
     /**
@@ -378,22 +526,28 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         Integer userId = (Integer) session.getAttributes().get("userId");
 
         if (userId != null) {
-            // 移除session
-            onlineSessions.remove(userId);
-
             Map<String, WebSocketSession> sessions = userSessions.get(userId);
             if (sessions != null) {
                 sessions.remove(session.getId());
                 if (sessions.isEmpty()) {
+                    // 所有会话都已关闭，用户真正离线
                     userSessions.remove(userId);
-
-                    // 更新用户离线状态
+                    onlineSessions.remove(userId);
+                    lastHeartbeat.remove(userId);
                     userMapper.updateUserOnlineStatus(userId, "offline");
-
-                    // 广播用户下线消息
                     broadcastUserStatus(userId, "offline");
+                } else {
+                    // 仍有其他会话（多标签页），切换到剩余会话之一
+                    WebSocketSession remaining = sessions.values().iterator().next();
+                    onlineSessions.put(userId, remaining);
                 }
+            } else {
+                // userSessions 中没有记录（异常情况），直接清理
+                onlineSessions.remove(userId);
+                lastHeartbeat.remove(userId);
             }
+
+            broadcastOnlineCount();
 
             log.info("用户 {} 断开WebSocket连接，当前在线人数: {}", userId, onlineSessions.size());
         }
@@ -440,9 +594,10 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             messageToSend.put("extraData", extraData);
         }
 
-        // Get sender info
+        // Get sender info (prefer group-specific nickname)
         Map<String, Object> senderInfo = getUserSimpleInfo(senderId);
-        messageToSend.put("senderName", senderInfo.get("nickname"));
+        String groupNickname = getGroupNickname(senderId, groupId);
+        messageToSend.put("senderName", groupNickname != null ? groupNickname : senderInfo.get("nickname"));
         messageToSend.put("senderAvatar", senderInfo.get("avatar"));
         messageToSend.put("senderAvatarFrame", senderInfo.get("avatarFrame"));
 
@@ -568,6 +723,12 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
                 }
             }
         }
+    }
+
+    /** 每30秒检查僵死连接 */
+    @Scheduled(fixedRate = 30_000)
+    public void scheduledCleanup() {
+        cleanupStaleSessions();
     }
 
     /**

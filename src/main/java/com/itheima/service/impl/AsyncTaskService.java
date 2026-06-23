@@ -11,7 +11,7 @@ import com.itheima.service.LoginRecordService;
 import com.itheima.service.NotificationService;
 import com.itheima.service.UserStatisticsService;
 import com.itheima.utils.AdvancedIpLocationUtil;
-import com.itheima.utils.BCryptUtil;
+
 import com.itheima.utils.IpLocationUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,20 +42,6 @@ public class AsyncTaskService {
     private final NotificationService notificationService;
     private final AdvancedIpLocationUtil advancedIpLocationUtil;
     private final IpLocationUtil ipLocationUtil;
-
-    /**
-     * 异步将MD5密码迁移为BCrypt
-     */
-    @Async
-    public void migratePassword(Integer userId, String rawPassword) {
-        try {
-            String hashedPassword = BCryptUtil.encode(rawPassword);
-            userMapper.updatePwd(userId, hashedPassword);
-            log.info("密码已从MD5异步迁移到BCrypt：userId={}", userId);
-        } catch (Exception e) {
-            log.error("异步密码迁移失败: userId={}", userId, e);
-        }
-    }
 
     /**
      * 异步记录每日登录奖励

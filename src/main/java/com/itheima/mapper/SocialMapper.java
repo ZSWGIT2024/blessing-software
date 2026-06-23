@@ -299,7 +299,7 @@ public interface SocialMapper {
      */
     @Update("UPDATE chat_message SET is_deleted = 1, update_time = NOW() " +
             "WHERE message_id = #{messageId}")
-    void updateMessageToDeleted(String messageId);
+    int updateMessageToDeleted(String messageId);
 
     /**
      * 标记消息为已读
@@ -382,5 +382,22 @@ public interface SocialMapper {
             @Param("status") String status,
             @Param("reason") String reason
     );
+
+    // ==================== 管理员查询（chat_message） ====================
+    List<com.itheima.dto.ChatMessageAdminDTO> selectChatMessagePageForAdmin(@Param("offset") Integer offset,
+                                                                             @Param("limit") Integer limit,
+                                                                             @Param("contentType") String contentType,
+                                                                             @Param("keyword") String keyword,
+                                                                             @Param("chatType") String chatType,
+                                                                             @Param("isDeleted") Boolean isDeleted,
+                                                                             @Param("startDate") String startDate,
+                                                                             @Param("endDate") String endDate);
+
+    long countChatMessageForAdmin(@Param("contentType") String contentType,
+                                   @Param("keyword") String keyword,
+                                   @Param("chatType") String chatType,
+                                   @Param("isDeleted") Boolean isDeleted,
+                                   @Param("startDate") String startDate,
+                                   @Param("endDate") String endDate);
 
 }

@@ -66,8 +66,8 @@ const currentIndex = ref(0)
 // 导航项
 const navItems = [
   { title: '路人女主专区', route: '/gallery' },
-  { title: 'AI绘画', route: '/AIGallery' },
-  { title: '网络作品', route: '/userSubmission' }
+  { title: 'AIGC资源', route: '/AIGallery' },
+  { title: '网络资源', route: '/userSubmission' }
 ]
 
 // 排序方式
@@ -166,7 +166,7 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (10).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-   wall: 'left',
+    wall: 'left',
     local: true
   },
   {
@@ -205,7 +205,7 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (14).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-   wall: 'left',
+    wall: 'left',
     local: true
   },
   {
@@ -294,7 +294,7 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (24).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-   wall: 'right',
+    wall: 'right',
     local: true
   },
   {
@@ -324,7 +324,7 @@ const artworks = ref([
     image: '/images/路人女主的养成方法 (27).jpg',
     category: '二次元',
     description: '路人女主的养成方法',
-   wall: 'right',
+    wall: 'right',
     local: true
   },
   {
@@ -565,7 +565,7 @@ const goBack = () => {
 .gallery-wall {
   width: 100%;
   height: auto;
-  display: grid; 
+  display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   gap: 30px;
   padding: 20px;

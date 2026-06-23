@@ -16,7 +16,7 @@
 
 ## Data Protection
 
-- Passwords hashed with MD5 (via `Md5Util`).
+- Passwords hashed with BCrypt (via `BCryptUtil`, Spring Security Crypto).
 - Sensitive word filtering via `SensitiveFilterService` (DFA algorithm).
 - Rate limiting via `RateLimitService` (Redis-based).
 - IP-based login security via `LoginSecurityService`.

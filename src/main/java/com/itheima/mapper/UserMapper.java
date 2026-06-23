@@ -17,6 +17,10 @@ public interface UserMapper {
     @Select("select * from user where id = #{id} ")
     User findUserById(Integer id);
 
+    /** ES 同步用：查询所有活跃用户 */
+    @Select("SELECT * FROM user WHERE status IN ('active', 'banned')")
+    List<User> findAllForEsSync();
+
     // 根据用户名查询用户
     @Select("select * from user where username = #{username} ")
     User findByUsername(String username);
@@ -63,10 +67,16 @@ public interface UserMapper {
     void updatePhone(@Param("id") Integer id, @Param("phone") String phone);
 
     /**
-     * 更新用户在线状态
+     * 更新用户在线状态（单个用户）
      */
     @Update("UPDATE user SET is_online = #{status} WHERE id = #{userId}")
     int updateUserOnlineStatus(@Param("userId") Integer userId, @Param("status") String status);
+
+    /**
+     * 重置所有用户在线状态为离线（服务器启动时调用）
+     */
+    @Update("UPDATE user SET is_online = 'offline' WHERE is_online = 'online'")
+    int resetAllOnlineStatus();
 
     /**
      * 查询已过期的VIP用户
@@ -103,7 +113,7 @@ public interface UserMapper {
             "last_login_ip = #{lastLoginIp}, last_login_location = #{lastLoginLocation}, " +
             "last_active_time = #{lastActiveTime}, " +
             "login_days = #{loginDays}, total_login_days = #{totalLoginDays}, " +
-            "last_login_date = #{lastLoginDate}, update_time = now() " +
+            "last_login_date = #{lastLoginDate}, is_online = #{isOnline}, update_time = now() " +
             "WHERE id = #{id}")
     int updateLoginInfo(User user);
 
@@ -183,7 +193,8 @@ public interface UserMapper {
             "SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_users, " +
             "SUM(CASE WHEN status = 'banned' THEN 1 ELSE 0 END) as banned_users, " +
             "SUM(CASE WHEN vip_type > 0 THEN 1 ELSE 0 END) as vip_users, " +
-            "SUM(CASE WHEN DATE(create_time) = CURDATE() THEN 1 ELSE 0 END) as today_new_users " +
+            "SUM(CASE WHEN DATE(create_time) = CURDATE() THEN 1 ELSE 0 END) as today_new_users, " +
+            "SUM(CASE WHEN is_online = 'online' THEN 1 ELSE 0 END) as online_users " +
             "FROM user")
     Map<String, Object> getUserStats();
 

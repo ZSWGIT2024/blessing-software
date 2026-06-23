@@ -54,6 +54,8 @@ public class MediaVO {
 
     private String status;
 
+    private String generationResources;// AI生成资源信息(JSON格式)
+
     // 扩展字段（可选）
     private Boolean liked;           // 当前用户是否点赞
     private Boolean favorited;       // 当前用户是否收藏

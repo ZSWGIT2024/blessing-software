@@ -142,4 +142,21 @@ public interface ChatGroupMessageMapper {
             "sender_id = #{senderId} AND create_time >= #{since} AND is_deleted = 0")
     int countMessagesSince(@Param("groupId") String groupId, @Param("senderId") Integer senderId,
                            @Param("since") java.time.LocalDateTime since);
+
+    // ==================== 管理员查询 ====================
+    List<com.itheima.dto.GroupMessageAdminDTO> selectPageForAdmin(@Param("offset") Integer offset,
+                                                                   @Param("limit") Integer limit,
+                                                                   @Param("contentType") String contentType,
+                                                                   @Param("keyword") String keyword,
+                                                                   @Param("groupId") String groupId,
+                                                                   @Param("isDeleted") Boolean isDeleted,
+                                                                   @Param("startDate") String startDate,
+                                                                   @Param("endDate") String endDate);
+
+    long countForAdmin(@Param("contentType") String contentType,
+                       @Param("keyword") String keyword,
+                       @Param("groupId") String groupId,
+                       @Param("isDeleted") Boolean isDeleted,
+                       @Param("startDate") String startDate,
+                       @Param("endDate") String endDate);
 }

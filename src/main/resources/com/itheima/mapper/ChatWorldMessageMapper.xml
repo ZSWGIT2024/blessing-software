@@ -29,4 +29,67 @@
         LIMIT #{limit}
     </select>
 
+    <!-- 管理员分页查询世界聊天消息 -->
+    <select id="selectPageForAdmin" resultType="com.itheima.dto.WorldMessageAdminDTO">
+        SELECT
+            cwm.id,
+            cwm.message_id AS messageId,
+            cwm.sender_id AS senderId,
+            u.username AS senderName,
+            u.avatar AS senderAvatar,
+            cwm.content_type AS contentType,
+            cwm.content,
+            cwm.original_content AS originalContent,
+            cwm.file_url AS fileUrl,
+            cwm.extra_data AS extraData,
+            cwm.status,
+            cwm.is_deleted AS isDeleted,
+            cwm.is_filtered AS isFiltered,
+            cwm.filtered_words AS filteredWords,
+            cwm.withdraw_time AS withdrawTime,
+            cwm.create_time AS createTime
+        FROM chat_world_message cwm
+        LEFT JOIN user u ON cwm.sender_id = u.id
+        <where>
+            <if test="contentType != null and contentType != ''">
+                AND cwm.content_type = #{contentType}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND cwm.content LIKE CONCAT('%', #{keyword}, '%')
+            </if>
+            <if test="isDeleted != null">
+                AND cwm.is_deleted = #{isDeleted}
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND cwm.create_time &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND cwm.create_time &lt;= #{endDate}
+            </if>
+        </where>
+        ORDER BY cwm.create_time DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countForAdmin" resultType="long">
+        SELECT COUNT(*) FROM chat_world_message cwm
+        <where>
+            <if test="contentType != null and contentType != ''">
+                AND cwm.content_type = #{contentType}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND cwm.content LIKE CONCAT('%', #{keyword}, '%')
+            </if>
+            <if test="isDeleted != null">
+                AND cwm.is_deleted = #{isDeleted}
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND cwm.create_time &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND cwm.create_time &lt;= #{endDate}
+            </if>
+        </where>
+    </select>
+
 </mapper>

@@ -24,5 +24,6 @@ public class SubmitBatchRequest {
         private Double duration;        // 视频时长（秒）
         private String wall;            // left / right
         private String thumbnailPath;   // 视频自定义封面URL（仅video使用）
+        private String generationResources; // AI生成资源信息(JSON格式)
     }
 }

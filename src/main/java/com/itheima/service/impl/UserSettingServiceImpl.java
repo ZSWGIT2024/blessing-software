@@ -1,5 +1,6 @@
 package com.itheima.service.impl;
 
+import com.itheima.mapper.FriendRelationMapper;
 import com.itheima.mapper.UserMapper;
 import com.itheima.mapper.UserSettingMapper;
 import com.itheima.pojo.Notification;
@@ -25,6 +26,7 @@ public class UserSettingServiceImpl implements UserSettingService {
 
     private final UserSettingMapper userSettingMapper;
     private final UserMapper userMapper;
+    private final FriendRelationMapper friendRelationMapper;
     private final NotificationService notificationService;
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -37,6 +39,7 @@ public class UserSettingServiceImpl implements UserSettingService {
             setting.setUserId(userId);
             setting.setProfileVisibility("public");
             setting.setPostVisibility("public");
+            setting.setSocialLinksVisibility("public");
             setting.setAllowStrangerMessages(true);
             setting.setMuteStatus("none");
             setting.setBanStatus("none");
@@ -52,7 +55,8 @@ public class UserSettingServiceImpl implements UserSettingService {
 
     @Override
     @Transactional
-    public Result savePrivacy(Integer userId, String profileVisibility, String postVisibility, Boolean allowStrangerMessages) {
+    public Result savePrivacy(Integer userId, String profileVisibility, String postVisibility,
+                              Boolean allowStrangerMessages, String socialLinksVisibility) {
         UserSetting setting = userSettingMapper.selectByUserId(userId);
         if (setting == null) {
             setting = new UserSetting();
@@ -60,6 +64,7 @@ public class UserSettingServiceImpl implements UserSettingService {
             setting.setProfileVisibility(profileVisibility != null ? profileVisibility : "public");
             setting.setPostVisibility(postVisibility != null ? postVisibility : "public");
             setting.setAllowStrangerMessages(allowStrangerMessages != null ? allowStrangerMessages : true);
+            setting.setSocialLinksVisibility(socialLinksVisibility != null ? socialLinksVisibility : "public");
             setting.setMuteStatus("none");
             setting.setBanStatus("none");
             userSettingMapper.insert(setting);
@@ -67,9 +72,70 @@ public class UserSettingServiceImpl implements UserSettingService {
             setting.setProfileVisibility(profileVisibility != null ? profileVisibility : setting.getProfileVisibility());
             setting.setPostVisibility(postVisibility != null ? postVisibility : setting.getPostVisibility());
             setting.setAllowStrangerMessages(allowStrangerMessages != null ? allowStrangerMessages : setting.getAllowStrangerMessages());
+            if (socialLinksVisibility != null) {
+                setting.setSocialLinksVisibility(socialLinksVisibility);
+            }
             userSettingMapper.updatePrivacySettings(setting);
         }
         return Result.success("隐私设置已保存");
+    }
+
+    @Override
+    @Transactional
+    public Result saveSocialLinks(Integer userId, String socialLinks, String visibility) {
+        UserSetting setting = userSettingMapper.selectByUserId(userId);
+        if (setting == null) {
+            setting = new UserSetting();
+            setting.setUserId(userId);
+            setting.setProfileVisibility("public");
+            setting.setPostVisibility("public");
+            setting.setAllowStrangerMessages(true);
+            setting.setMuteStatus("none");
+            setting.setBanStatus("none");
+            setting.setSocialLinks(socialLinks);
+            setting.setSocialLinksVisibility(visibility != null ? visibility : "public");
+            userSettingMapper.insert(setting);
+        } else {
+            setting.setSocialLinks(socialLinks);
+            setting.setSocialLinksVisibility(visibility != null ? visibility : setting.getSocialLinksVisibility());
+            userSettingMapper.updateSocialLinks(setting);
+        }
+        return Result.success("社交链接已保存");
+    }
+
+    @Override
+    public UserSetting getSocialLinksForUser(Integer viewerId, Integer targetUserId) {
+        UserSetting setting = userSettingMapper.selectByUserId(targetUserId);
+        if (setting == null) return null;
+
+        // 本人可看全部
+        if (viewerId != null && viewerId.equals(targetUserId)) return setting;
+
+        String vis = setting.getSocialLinksVisibility();
+        if ("private".equals(vis)) {
+            UserSetting empty = new UserSetting();
+            empty.setSocialLinks(null);
+            return empty;
+        }
+        if ("friends".equals(vis)) {
+            boolean isFriend = checkIsFriend(viewerId, targetUserId);
+            if (!isFriend) {
+                UserSetting empty = new UserSetting();
+                empty.setSocialLinks(null);
+                return empty;
+            }
+        }
+        return setting;
+    }
+
+    /** 检查是否为好友关系 */
+    private boolean checkIsFriend(Integer userId, Integer targetUserId) {
+        if (userId == null || targetUserId == null) return false;
+        try {
+            return friendRelationMapper.isFriend(userId, targetUserId) > 0;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     @Override

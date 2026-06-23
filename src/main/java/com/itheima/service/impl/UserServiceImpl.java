@@ -233,6 +233,13 @@ public class UserServiceImpl implements UserService {
         Map<String, Object> basicStats = userMapper.getUserStats();
         if (basicStats != null) {
             convertStatsToInt(basicStats, stats);
+            // 添加 camelCase 别名，供 Dashboard 卡片使用
+            stats.put("totalUsers", stats.getOrDefault("total_users", 0));
+            stats.put("activeUsers", stats.getOrDefault("active_users", 0));
+            stats.put("bannedUsers", stats.getOrDefault("banned_users", 0));
+            stats.put("vipUsers", stats.getOrDefault("vip_users", 0));
+            stats.put("todayNewUsers", stats.getOrDefault("today_new_users", 0));
+            stats.put("onlineUsers", stats.getOrDefault("online_users", 0));
         }
 
         // VIP类型分布

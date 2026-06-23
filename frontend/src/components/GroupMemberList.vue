@@ -121,7 +121,7 @@ defineExpose({ showContextMenu })
 .context-menu {
   position: fixed; background: white; border: 1px solid #ddd; border-radius: 8px;
   box-shadow: 0 2px 10px rgba(0,0,0,0.1); z-index: 3000; min-width: 120px;
-  padding: 4px 0; margin-left: -250px; margin-top: -40px;
+  padding: 4px 0; margin-left: -500px; margin-top: -120px;
 }
 .menu-item { padding: 8px 16px; cursor: pointer; font-size: 13px; }
 .menu-item:hover { background: #f5f5f5; }

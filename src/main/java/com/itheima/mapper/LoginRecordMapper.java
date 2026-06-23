@@ -15,9 +15,9 @@ public interface LoginRecordMapper {
     /**
      * 插入登录记录
      */
-    @Insert("INSERT INTO login_record (user_id, username, phone, login_type, login_ip, login_location, " +
+    @Insert("INSERT INTO login_record (user_id, username, phone, email, login_type, login_ip, login_location, " +
             "device_info, browser, os, status, fail_reason, login_time) " +
-            "VALUES (#{userId}, #{username}, #{phone}, #{loginType}, #{loginIp}, #{loginLocation}, " +
+            "VALUES (#{userId}, #{username}, #{phone}, #{email}, #{loginType}, #{loginIp}, #{loginLocation}, " +
             "#{deviceInfo}, #{browser}, #{os}, #{status}, #{failReason}, #{loginTime})")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(LoginRecord record);
@@ -114,6 +114,13 @@ public interface LoginRecordMapper {
             "AND login_time >= DATE_SUB(NOW(), INTERVAL 1 HOUR) " +
             "GROUP BY user_id HAVING ip_count > 2")
     List<Map<String, Object>> selectMultiIpLogins();
+
+    /**
+     * 今日登录失败次数
+     */
+    @Select("SELECT COUNT(*) FROM login_record " +
+            "WHERE DATE(login_time) = CURDATE() AND status = 'fail'")
+    Long countTodayFails();
 
     /**
      * 获取用户最近的登录IP列表

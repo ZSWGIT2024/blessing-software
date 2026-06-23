@@ -8,9 +8,9 @@
         <div class="stat-sub">今日新增 {{ userStats.todayNewUsers || 0 }}</div>
       </div>
       <div class="stat-card">
-        <div class="stat-value">{{ loginStats.todayLogins || todayData.todayLogins || 0 }}</div>
+        <div class="stat-value">{{ todayData.todayLogins || loginStats.todayLoginCount || 0 }}</div>
         <div class="stat-label">今日登录</div>
-        <div class="stat-sub">活跃用户 {{ loginStats.activeUsers || 0 }}</div>
+        <div class="stat-sub">活跃用户 {{ userStats.activeUsers || 0 }}</div>
       </div>
       <div class="stat-card">
         <div class="stat-value">{{ userStats.onlineUsers || 0 }}</div>

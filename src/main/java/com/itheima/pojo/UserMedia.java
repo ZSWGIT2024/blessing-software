@@ -72,6 +72,8 @@ public class UserMedia {
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updateTime;
 
+    private String generationResources;// AI生成资源信息(JSON格式)
+
     @Pattern(regexp = "^(active|pending|hidden)$", message = "状态必须是active、pending或hidden")
     private String status = "pending";// 状态：active、pending、hidden
 

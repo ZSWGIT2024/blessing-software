@@ -81,6 +81,17 @@
           </div>
         </div>
 
+        <!-- 社交链接 -->
+        <div class="social-links-section" v-if="socialLinks.length > 0">
+          <div class="social-link-item" v-for="link in socialLinks" :key="link.key"
+               @click="copyLink(link)" :title="'点击复制' + link.label + '链接'">
+            <span class="social-icon">{{ link.icon }}</span>
+            <span class="social-label">{{ link.label }}</span>
+            <span class="social-url">{{ link.url }}</span>
+            <span class="copy-hint">📋</span>
+          </div>
+        </div>
+
         <div class="user-details" v-if="!privacyBlocked">
           <div class="detail-item" v-if="userData.birthday">
             <span class="label">出生日期:</span>
@@ -162,7 +173,7 @@ import PrivateMessage from './PrivateMessage.vue'
 import ContentDetail from './ContentDetail.vue'
 import { useUserInfoStore } from '@/stores/userInfo'
 import * as socialApi from '@/api/socialApi'
-import { getUserPrivacy } from '@/api/userSetting'
+import { getUserPrivacy, getUserSocialLinks } from '@/api/userSetting'
 import { toChineseLocation } from '@/utils/locationMap'
 
 const props = defineProps({
@@ -176,6 +187,7 @@ const cl = (loc) => toChineseLocation(loc)
 const userInfoStore = useUserInfoStore()
 const userData = ref(null)
 const userSetting = ref(null)
+const userSocialLinks = ref(null)
 const showChatModal = ref(false)
 const showContentDetail = ref(false)
 
@@ -200,6 +212,40 @@ const privacyBlocked = computed(() => {
   if (vis === 'friends' && !userData.value?.isFriend) return true
   return false
 })
+
+const platformMeta = {
+  douyin: { label: '抖音', icon: '🎵' },
+  xiaohongshu: { label: '小红书', icon: '📕' },
+  bilibili: { label: 'B站', icon: '📺' },
+  libai: { label: 'LibAI', icon: '🤖' },
+  other: { label: '其他网站', icon: '🔗' }
+}
+
+const socialLinks = computed(() => {
+  try {
+    const raw = userSocialLinks.value?.socialLinks
+    if (!raw) return []
+    const links = typeof raw === 'string' ? JSON.parse(raw) : raw
+    return Object.entries(links)
+      .filter(([, url]) => url)
+      .map(([key, url]) => ({
+        key,
+        url,
+        label: platformMeta[key]?.label || key,
+        icon: platformMeta[key]?.icon || '🔗'
+      }))
+  } catch {
+    return []
+  }
+})
+
+const copyLink = (link) => {
+  navigator.clipboard.writeText(link.url).then(() => {
+    ElMessage.success(link.label + '链接已复制到剪贴板')
+  }).catch(() => {
+    ElMessage.info(link.label + ': ' + link.url)
+  })
+}
 
 const privacyBlockMessage = computed(() => {
   const vis = userSetting.value?.profileVisibility
@@ -286,9 +332,18 @@ const sendPrivateMessage = () => {
   showChatModal.value = true
 }
 
+const loadSocialLinks = async () => {
+  if (!props.friendId) return
+  try {
+    const res = await getUserSocialLinks(props.friendId)
+    if (res.code === 0) userSocialLinks.value = res.data
+  } catch (_) {}
+}
+
 const loadAll = async () => {
   await loadUserDetail()
   await loadUserPrivacy()
+  await loadSocialLinks()
 }
 
 const close = () => {
@@ -611,6 +666,62 @@ watch(() => props.friendId, (newVal) => {
 .action-btn:hover {
   transform: translateY(-2px);
   box-shadow: 0 5px 15px rgba(216, 116, 116, 0.8);
+}
+
+/* 社交链接 */
+.social-links-section {
+  padding: 12px 0;
+  border-top: 1px solid #f0f0f0;
+  border-bottom: 1px solid #f0f0f0;
+  margin-bottom: 15px;
+}
+
+.social-link-item {
+  display: flex;
+  align-items: center;
+  padding: 6px 10px;
+  margin: 4px 0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.social-link-item:hover {
+  background: #f5f0ff;
+}
+
+.social-icon {
+  font-size: 18px;
+  margin-right: 8px;
+  width: 28px;
+  text-align: center;
+}
+
+.social-label {
+  font-size: 13px;
+  font-weight: bold;
+  color: #667eea;
+  min-width: 60px;
+}
+
+.social-url {
+  font-size: 12px;
+  color: #999;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0 8px;
+}
+
+.copy-hint {
+  font-size: 14px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.social-link-item:hover .copy-hint {
+  opacity: 1;
 }
 
 /* 保持原有样式不变，添加加载状态 */

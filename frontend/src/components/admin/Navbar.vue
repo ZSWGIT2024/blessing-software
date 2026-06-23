@@ -96,6 +96,16 @@
           <h3><i class="iconfont icon-feedback"></i> 用户反馈</h3>
           <FeedbackManagement />
         </div>
+
+        <div v-if="activeMenu === 'sensitive-words'" class="content-section">
+          <h3><i class="iconfont icon-security"></i> 敏感词管理</h3>
+          <SensitiveWordManagement />
+        </div>
+
+        <div v-if="activeMenu === 'chat'" class="content-section">
+          <h3><i class="iconfont icon-message"></i> 聊天管理</h3>
+          <AdminChatManagement />
+        </div>
       </div>
     </div>
   </div>
@@ -117,6 +127,8 @@ import SystemMessageManagement from '@/components/SystemMessageManagement.vue'
 import CoinAnalytics from '@/components/admin/CoinAnalytics.vue'
 import AdminComments from '@/components/admin/AdminComments.vue'
 import FeedbackManagement from '@/components/admin/FeedbackManagement.vue'
+import SensitiveWordManagement from '@/components/admin/SensitiveWordManagement.vue'
+import AdminChatManagement from '@/components/admin/AdminChatManagement.vue'
 
 const user = useUserInfoStore()
 const route = useRoute()
@@ -246,7 +258,9 @@ const menuItems = [
   { path: 'system-messages', title: '系统消息管理', icon: 'icon-message' },
   { path: 'comments', title: '评论管理', icon: 'icon-review' },
   { path: 'coin-analytics', title: '积分分析', icon: 'icon-chart' },
-  { path: 'feedback', title: '用户反馈', icon: 'icon-feedback' }
+  { path: 'feedback', title: '用户反馈', icon: 'icon-feedback' },
+  { path: 'sensitive-words', title: '敏感词管理', icon: 'icon-security' },
+  { path: 'chat', title: '聊天管理', icon: 'icon-message' }
 ]
 
 const closeWindow = () => {

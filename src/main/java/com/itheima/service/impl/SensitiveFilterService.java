@@ -1,6 +1,8 @@
 package com.itheima.service.impl;
 
 import com.github.houbb.sensitive.word.bs.SensitiveWordBs;
+import com.github.houbb.sensitive.word.support.allow.WordAllows;
+import com.github.houbb.sensitive.word.support.deny.WordDenys;
 import com.itheima.common.RedisConstants;
 import com.itheima.utils.RedisUtil;
 import lombok.RequiredArgsConstructor;
@@ -13,35 +15,64 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SensitiveFilterService {
 
-    private final SensitiveWordBs sensitiveWordBs; // 注入敏感词处理器
     private final RedisUtil redisUtil;
 
-    // 自定义敏感词文件
     private static final String SENSITIVE_WORDS_FILE = "sensitive-words.txt";
+
+    /** 动态敏感词集合（线程安全），增删后触发引擎重建 */
+    private final Set<String> dynamicDenyWords = ConcurrentHashMap.newKeySet();
+
+    /** DFA 引擎引用，volatile 保证多线程可见性 */
+    private volatile SensitiveWordBs sensitiveWordBs;
 
     @PostConstruct
     public void init() {
         loadCustomSensitiveWords();
+        rebuildEngine();
     }
 
-    /**
-     * 加载自定义敏感词
-     */
+    // ==================== 引擎生命周期 ====================
+
+    /** 重建 DFA 引擎，synchronized 防止并发重建 */
+    private synchronized void rebuildEngine() {
+        List<String> words = new ArrayList<>(dynamicDenyWords);
+        this.sensitiveWordBs = SensitiveWordBs.newInstance()
+                .wordDeny(WordDenys.chains(WordDenys.defaults(), () -> words))
+                .wordAllow(WordAllows.defaults())
+                .ignoreCase(true)
+                .ignoreWidth(true)
+                .ignoreNumStyle(true)
+                .ignoreChineseStyle(true)
+                .ignoreEnglishStyle(true)
+                .ignoreRepeat(true)
+                .enableNumCheck(true)
+                .enableEmailCheck(true)
+                .enableUrlCheck(true)
+                .enableWordCheck(true)
+                .numCheckLen(8)
+                .init();
+        log.info("DFA 引擎重建完成，动态敏感词数量: {}", words.size());
+    }
+
+    // ==================== 词库加载 ====================
+
     private void loadCustomSensitiveWords() {
         try {
-            // 1. 先尝试从Redis获取
+            // 1. 优先从 Redis 加载
             Set<Object> cachedWords = redisUtil.sMembers(RedisConstants.SENSITIVE_WORDS_KEY);
             if (cachedWords != null && !cachedWords.isEmpty()) {
-                log.info("从Redis加载自定义敏感词，数量: {}", cachedWords.size());
-                // 这里可以动态添加到敏感词库
-                addWordsToSensitiveWordBs(cachedWords);
+                for (Object w : cachedWords) {
+                    if (w instanceof String && !((String) w).trim().isEmpty()) {
+                        dynamicDenyWords.add(((String) w).trim());
+                    }
+                }
+                log.info("从 Redis 加载自定义敏感词，数量: {}", dynamicDenyWords.size());
                 return;
             }
 
@@ -52,117 +83,69 @@ public class SensitiveFilterService {
                 return;
             }
 
-            List<String> words = new ArrayList<>();
+            List<String> fileWords = new ArrayList<>();
             try (BufferedReader reader = new BufferedReader(
                     new InputStreamReader(resource.getInputStream()))) {
                 String word;
                 while ((word = reader.readLine()) != null) {
                     word = word.trim();
                     if (!word.isEmpty()) {
-                        words.add(word);
+                        fileWords.add(word);
                     }
                 }
             }
 
-            log.info("从文件加载自定义敏感词成功，数量: {}", words.size());
+            dynamicDenyWords.addAll(fileWords);
+            log.info("从文件加载自定义敏感词成功，数量: {}", fileWords.size());
 
-            // 3. 添加到敏感词库
-            addWordsToSensitiveWordBs(words);
-
-            // 4. 保存到Redis
-            saveToRedis(words);
+            // 3. 保存到 Redis
+            saveToRedis(fileWords);
 
         } catch (Exception e) {
             log.error("加载自定义敏感词失败", e);
         }
     }
 
-    /**
-     * 动态添加敏感词到敏感词库
-     */
-    private void addWordsToSensitiveWordBs(Collection<?> words) {
-        try {
-            // 将自定义敏感词添加到系统敏感词库
-            List<String> wordList = new ArrayList<>();
-            for (Object word : words) {
-                if (word instanceof String) {
-                    wordList.add((String) word);
-                }
-            }
-
-            // 这里需要使用敏感词库的动态添加功能
-            // 注意：sensitive-word 库可能需要重启才能生效新词汇
-            // 实际使用时可能需要根据具体情况调整
-
-            log.info("成功添加 {} 个自定义敏感词到词库", wordList.size());
-
-        } catch (Exception e) {
-            log.error("添加敏感词到词库失败", e);
-        }
-    }
-
-    /**
-     * 保存敏感词到Redis
-     */
     private void saveToRedis(List<String> words) {
         try {
             if (!words.isEmpty()) {
-                Object[] wordsArray = words.toArray();
-                redisUtil.sAdd(RedisConstants.SENSITIVE_WORDS_KEY, wordsArray);
+                redisUtil.sAdd(RedisConstants.SENSITIVE_WORDS_KEY, words.toArray());
                 redisUtil.expire(RedisConstants.SENSITIVE_WORDS_KEY,
-                        RedisConstants.SENSITIVE_WORDS_TTL, TimeUnit.MINUTES);
-                log.info("自定义敏感词已保存到Redis，数量: {}", words.size());
+                        RedisConstants.SENSITIVE_WORDS_TTL, java.util.concurrent.TimeUnit.MINUTES);
+                log.info("自定义敏感词已保存到 Redis，数量: {}", words.size());
             }
         } catch (Exception e) {
-            log.error("保存自定义敏感词到Redis失败", e);
+            log.error("保存自定义敏感词到 Redis 失败", e);
         }
     }
 
-    /**
-     * 过滤敏感词（返回过滤后的文本）
-     * @return 过滤后的文本，如果完全被过滤则返回null
-     */
+    // ==================== 过滤方法 ====================
+
     public String filter(String text) {
         if (text == null || text.trim().isEmpty()) {
             return text;
         }
-
         try {
-            // 1. 检查是否包含敏感词
-            boolean contains = sensitiveWordBs.contains(text);
-            if (!contains) {
-                return text; // 不包含敏感词，直接返回
+            SensitiveWordBs engine = this.sensitiveWordBs;
+            if (!engine.contains(text)) {
+                return text;
             }
-
-            // 2. 获取所有敏感词
-            List<String> sensitiveWords = sensitiveWordBs.findAll(text);
-            log.debug("检测到敏感词: {}", sensitiveWords);
-
-            // 3. 替换敏感词（使用*号替换）
-            String filteredText = sensitiveWordBs.replace(text);
-
-            // 4. 检查过滤后是否全是*（表示全是敏感词）
-            if (isAllAsterisks(filteredText)) {
-                log.warn("文本内容全是敏感词: {}", text);
+            String filteredText = engine.replace(text);
+            if (isAllSameChar(filteredText, '*')) {
+                log.warn("文本内容全是敏感词");
                 return null;
             }
-
             return filteredText;
-
         } catch (Exception e) {
             log.error("敏感词过滤失败", e);
-            return text; // 出现异常时返回原文本
+            return text;
         }
     }
 
-    /**
-     * 检查是否包含敏感词
-     */
     public boolean containsSensitiveWord(String text) {
         if (text == null || text.trim().isEmpty()) {
             return false;
         }
-
         try {
             return sensitiveWordBs.contains(text);
         } catch (Exception e) {
@@ -171,14 +154,10 @@ public class SensitiveFilterService {
         }
     }
 
-    /**
-     * 获取文本中的所有敏感词
-     */
     public List<String> findAllSensitiveWords(String text) {
         if (text == null || text.trim().isEmpty()) {
             return Collections.emptyList();
         }
-
         try {
             return sensitiveWordBs.findAll(text);
         } catch (Exception e) {
@@ -187,148 +166,10 @@ public class SensitiveFilterService {
         }
     }
 
-
-    /**
-     * 检查文本是否全是星号
-     */
-    private boolean isAllAsterisks(String text) {
-        if (text == null) return false;
-        return text.chars().allMatch(ch -> ch == '*');
-    }
-
-    /**
-     * 添加新的敏感词（实时生效）
-     */
-    public void addSensitiveWord(String word) {
-        if (word == null || word.trim().isEmpty()) {
-            return;
-        }
-
-        word = word.trim();
-
-        try {
-            // 1. 保存到Redis
-            redisUtil.sAdd(RedisConstants.SENSITIVE_WORDS_KEY, word);
-
-            // 2. 这里需要重新初始化敏感词库或者使用动态添加方式
-            // 由于sensitive-word库的限制，可能需要重启应用或调用特定方法
-
-            log.info("添加敏感词: {}", word);
-
-        } catch (Exception e) {
-            log.error("添加敏感词失败: {}", word, e);
-        }
-    }
-
-    /**
-     * 批量添加敏感词
-     */
-    public void addSensitiveWords(List<String> words) {
-        if (words == null || words.isEmpty()) {
-            return;
-        }
-
-        try {
-            // 1. 保存到Redis
-            Object[] wordsArray = words.stream()
-                    .filter(word -> word != null && !word.trim().isEmpty())
-                    .map(String::trim)
-                    .toArray();
-
-            if (wordsArray.length > 0) {
-                redisUtil.sAdd(RedisConstants.SENSITIVE_WORDS_KEY, wordsArray);
-            }
-
-            // 2. 重新加载敏感词库
-            reloadSensitiveWords();
-
-            log.info("批量添加敏感词，数量: {}", wordsArray.length);
-
-        } catch (Exception e) {
-            log.error("批量添加敏感词失败", e);
-        }
-    }
-
-
-    /**
-     * 重新加载敏感词库
-     */
-    public void reloadSensitiveWords() {
-        try {
-            // 从Redis重新加载并更新敏感词库
-            Set<Object> cachedWords = redisUtil.sMembers(RedisConstants.SENSITIVE_WORDS_KEY);
-            if (cachedWords != null) {
-                addWordsToSensitiveWordBs(cachedWords);
-                log.info("重新加载敏感词库成功，数量: {}", cachedWords.size());
-            }
-        } catch (Exception e) {
-            log.error("重新加载敏感词库失败", e);
-        }
-    }
-
-    /**
-     * 获取敏感词统计信息
-     */
-    public Map<String, Object> getStatistics() {
-        Map<String, Object> stats = new HashMap<>();
-
-        try {
-            // 获取自定义敏感词数量
-            Long customCount = redisUtil.sSize(RedisConstants.SENSITIVE_WORDS_KEY);
-            stats.put("customWordCount", customCount != null ? customCount : 0);
-
-            // 这里可以添加更多统计信息
-            stats.put("lastReloadTime", new Date());
-
-        } catch (Exception e) {
-            log.error("获取敏感词统计信息失败", e);
-        }
-
-        return stats;
-    }
-
-    /**
-     * 高级过滤：支持不同的过滤策略
-     */
-    public String filterWithStrategy(String text, String strategy) {
-        if (text == null || text.trim().isEmpty()) {
-            return text;
-        }
-
-        try {
-            // 根据策略选择不同的过滤方式
-            switch (strategy) {
-                case "strict": // 严格模式：遇到敏感词返回null
-                    if (sensitiveWordBs.contains(text)) {
-                        return null;
-                    }
-                    return text;
-
-                case "replace": // 替换模式：用*替换
-                    return sensitiveWordBs.replace(text);
-
-                case "highlight": // 高亮模式：用[**]包裹
-                    List<String> sensitiveWords = sensitiveWordBs.findAll(text);
-                    String result = text;
-                    for (String word : sensitiveWords) {
-                        result = result.replace(word, "[" + word + "]");
-                    }
-                    return result;
-
-                default: // 默认使用替换模式
-                    return sensitiveWordBs.replace(text);
-            }
-        } catch (Exception e) {
-            log.error("策略过滤失败", e);
-            return text;
-        }
-    }
-
     public Object findFirstSensitiveWord(String text) {
         if (text == null || text.trim().isEmpty()) {
             return null;
         }
-
         try {
             return sensitiveWordBs.findFirst(text);
         } catch (Exception e) {
@@ -337,62 +178,153 @@ public class SensitiveFilterService {
         }
     }
 
+    public String filterWithStrategy(String text, String strategy) {
+        if (text == null || text.trim().isEmpty()) {
+            return text;
+        }
+        try {
+            SensitiveWordBs engine = this.sensitiveWordBs;
+            switch (strategy) {
+                case "strict":
+                    return engine.contains(text) ? null : text;
+                case "highlight":
+                    List<String> words = engine.findAll(text);
+                    String result = text;
+                    for (String w : words) {
+                        result = result.replace(w, "[" + w + "]");
+                    }
+                    return result;
+                default:
+                    return engine.replace(text);
+            }
+        } catch (Exception e) {
+            log.error("策略过滤失败", e);
+            return text;
+        }
+    }
+
+    public String filterWithCustomReplace(String text, Character replacement) {
+        if (text == null || text.trim().isEmpty()) {
+            return text;
+        }
+        char rep = replacement != null ? replacement : '*';
+        try {
+            SensitiveWordBs engine = this.sensitiveWordBs;
+            if (!engine.contains(text)) {
+                return text;
+            }
+            List<String> words = engine.findAll(text);
+            String filteredText = text;
+            for (String w : words) {
+                filteredText = filteredText.replace(w, String.valueOf(rep));
+            }
+            if (isAllSameChar(filteredText, rep)) {
+                log.warn("文本内容全是敏感词");
+                return null;
+            }
+            return filteredText;
+        } catch (Exception e) {
+            log.error("敏感词过滤失败", e);
+            return text;
+        }
+    }
+
+    private boolean isAllSameChar(String text, char ch) {
+        if (text == null) return false;
+        return text.chars().allMatch(c -> c == ch);
+    }
+
+    // ==================== 敏感词管理（增/删/重载） ====================
+
+    public void addSensitiveWord(String word) {
+        if (word == null || word.trim().isEmpty()) {
+            return;
+        }
+        word = word.trim();
+
+        // 1. 持久化到 Redis
+        redisUtil.sAdd(RedisConstants.SENSITIVE_WORDS_KEY, word);
+
+        // 2. 加入内存集合并重建引擎
+        dynamicDenyWords.add(word);
+        rebuildEngine();
+
+        log.info("已添加敏感词并重建引擎: {}", word);
+    }
+
+    public void addSensitiveWords(List<String> words) {
+        if (words == null || words.isEmpty()) {
+            return;
+        }
+
+        List<String> validWords = words.stream()
+                .filter(w -> w != null && !w.trim().isEmpty())
+                .map(String::trim)
+                .toList();
+        if (validWords.isEmpty()) {
+            return;
+        }
+
+        // 1. 持久化到 Redis
+        redisUtil.sAdd(RedisConstants.SENSITIVE_WORDS_KEY, validWords.toArray());
+
+        // 2. 加入内存集合并重建引擎
+        dynamicDenyWords.addAll(validWords);
+        rebuildEngine();
+
+        log.info("已批量添加 {} 个敏感词并重建引擎", validWords.size());
+    }
 
     public void removeSensitiveWord(String word) {
         if (word == null || word.trim().isEmpty()) {
             return;
         }
-
         word = word.trim();
 
-        try {
-            // 1. 从Redis删除
-            redisUtil.sRemove(RedisConstants.SENSITIVE_WORDS_KEY, word);
+        // 1. 从 Redis 删除
+        redisUtil.sRemove(RedisConstants.SENSITIVE_WORDS_KEY, word);
 
-            // 2. 这里需要重新初始化敏感词库或者使用动态删除方式
-            // 由于sensitive-word库的限制，可能需要重启应用或调用特定方法
+        // 2. 从内存集合移除并重建引擎
+        dynamicDenyWords.remove(word);
+        rebuildEngine();
 
-            log.info("删除敏感词: {}", word);
+        log.info("已删除敏感词并重建引擎: {}", word);
+    }
 
-        } catch (Exception e) {
-            log.error("删除敏感词失败: {}", word, e);
+    public void reloadSensitiveWords() {
+        // 从 Redis 重新加载，覆盖内存集合
+        Set<Object> cachedWords = redisUtil.sMembers(RedisConstants.SENSITIVE_WORDS_KEY);
+        if (cachedWords != null) {
+            dynamicDenyWords.clear();
+            for (Object w : cachedWords) {
+                if (w instanceof String && !((String) w).trim().isEmpty()) {
+                    dynamicDenyWords.add(((String) w).trim());
+                }
+            }
+            rebuildEngine();
+            log.info("重新加载敏感词库成功，数量: {}", dynamicDenyWords.size());
         }
     }
 
-    // 自定义替换
-    public String filterWithCustomReplace(String text, Character replacement) {
-        if (text == null || text.trim().isEmpty()) {
-            return text;
+    /** 获取所有自定义敏感词（从 Redis） */
+    public List<String> listCustomWords() {
+        Set<Object> cachedWords = redisUtil.sMembers(RedisConstants.SENSITIVE_WORDS_KEY);
+        if (cachedWords == null || cachedWords.isEmpty()) {
+            return Collections.emptyList();
         }
+        return cachedWords.stream()
+                .filter(w -> w instanceof String)
+                .map(w -> (String) w)
+                .sorted()
+                .toList();
+    }
 
-        try {
-            // 1. 检查是否包含敏感词
-            boolean contains = sensitiveWordBs.contains(text);
-            if (!contains) {
-                return text; // 不包含敏感词，直接返回
-            }
-
-            // 2. 获取所有敏感词
-            List<String> sensitiveWords = sensitiveWordBs.findAll(text);
-            log.debug("检测到敏感词: {}", sensitiveWords);
-
-            // 3. 替换敏感词（使用自定义字符替换）
-            String filteredText = text;
-            for (String word : sensitiveWords) {
-                filteredText = filteredText.replace(word, replacement.toString());
-            }
-
-            // 4. 检查过滤后是否全是*（表示全是敏感词）
-            if (isAllAsterisks(filteredText)) {
-                log.warn("文本内容全是敏感词: {}", text);
-                return null;
-            }
-
-            return filteredText;
-
-        } catch (Exception e) {
-            log.error("敏感词过滤失败", e);
-            return text; // 出现异常时返回原文本
-        }
+    public Map<String, Object> getStatistics() {
+        Map<String, Object> stats = new HashMap<>();
+        Long customCount = redisUtil.sSize(RedisConstants.SENSITIVE_WORDS_KEY);
+        stats.put("customWordCount", customCount != null ? customCount : 0);
+        stats.put("memoryWordCount", dynamicDenyWords.size());
+        stats.put("lastReloadTime", new Date());
+        return stats;
     }
 }

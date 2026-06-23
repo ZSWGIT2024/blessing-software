@@ -20,3 +20,9 @@ export const adminReleaseMute = (userId) => request.delete(`/user/setting/admin/
 
 // 管理员解除封禁
 export const adminReleaseBan = (userId) => request.delete(`/user/setting/admin/ban/${userId}`)
+
+// 保存社交链接
+export const saveSocialLinks = (data) => request.put('/user/setting/social-links', data)
+
+// 获取指定用户的社交链接
+export const getUserSocialLinks = (userId) => request.get(`/user/setting/social-links/${userId}`)

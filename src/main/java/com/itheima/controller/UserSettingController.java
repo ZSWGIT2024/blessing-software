@@ -38,7 +38,26 @@ public class UserSettingController {
         String postVisibility = (String) params.get("postVisibility");
         Boolean allowStrangerMessages = params.get("allowStrangerMessages") != null
                 ? (Boolean) params.get("allowStrangerMessages") : null;
-        return userSettingService.savePrivacy(userId, profileVisibility, postVisibility, allowStrangerMessages);
+        String socialLinksVisibility = (String) params.get("socialLinksVisibility");
+        return userSettingService.savePrivacy(userId, profileVisibility, postVisibility,
+                allowStrangerMessages, socialLinksVisibility);
+    }
+
+    /** 保存社交链接 */
+    @PutMapping("/social-links")
+    public Result saveSocialLinks(@RequestBody Map<String, Object> params) {
+        Integer userId = ThreadLocalUtil.getUserId();
+        String socialLinks = (String) params.get("socialLinks");
+        String visibility = (String) params.get("socialLinksVisibility");
+        return userSettingService.saveSocialLinks(userId, socialLinks, visibility);
+    }
+
+    /** 获取指定用户的社交链接（带隐私校验，未登录也可访问公开链接） */
+    @GetMapping("/social-links/{userId}")
+    public Result<UserSetting> getSocialLinks(@PathVariable Integer userId) {
+        Integer viewerId = ThreadLocalUtil.getUserId();
+        UserSetting result = userSettingService.getSocialLinksForUser(viewerId, userId);
+        return Result.success(result);
     }
 
     /** 管理员设置禁言 */

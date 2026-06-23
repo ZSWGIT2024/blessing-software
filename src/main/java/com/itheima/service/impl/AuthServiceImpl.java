@@ -2,6 +2,7 @@ package com.itheima.service.impl;
 
 import com.itheima.common.UserConstant;
 import com.itheima.dto.*;
+import com.itheima.exception.BusinessException;
 import com.itheima.mapper.UserMapper;
 import com.itheima.mapper.UserProfileRewardMapper;
 import com.itheima.pojo.LoginRecord;
@@ -167,7 +168,7 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException("账号已被注销，如需恢复可联系管理员");
         }
 
-        // 5. 密码验证（含MD5→BCrypt迁移）
+        // 5. 密码验证
         if (!verifyPassword(password, loginUser)) {
             loginSecurityService.recordLoginFailure(identifier, clientIp);
             loginSecurityService.requireCaptcha(identifier);
@@ -182,8 +183,8 @@ public class AuthServiceImpl implements AuthService {
         loginSecurityService.clearCaptchaRequired(identifier);
 
         String location = getFormattedLocation(clientIp);
-        updateLoginInfo(loginUser, clientIp, location);
         loginUser.setIsOnline(UserConstant.ONLINE);
+        updateLoginInfo(loginUser, clientIp, location);
 
         // 7. 生成双Token
         String accessToken = generateAccessToken(loginUser);
@@ -276,8 +277,8 @@ public class AuthServiceImpl implements AuthService {
 
         // 6. 获取位置，更新登录信息
         String location = getFormattedLocation(clientIp);
-        updateLoginInfo(loginUser, clientIp, location);
         loginUser.setIsOnline(UserConstant.ONLINE);
+        updateLoginInfo(loginUser, clientIp, location);
 
         // 7. 记录登录成功
         loginSecurityService.recordLoginSuccess(identifier, clientIp);
@@ -469,8 +470,8 @@ public class AuthServiceImpl implements AuthService {
         if (!newPwd.equals(rePwd)) {
             throw new BusinessException("两次密码不一致");
         }
-        if (!newPwd.matches("^[a-zA-Z0-9_.]{5,16}$")) {
-            throw new BusinessException("密码需为5-16位字母、数字、下划线或小数点");
+        if (!newPwd.matches("^[a-f0-9]{64}$")) {
+            throw new BusinessException("密码格式不正确");
         }
 
         // 1. 验证验证码
@@ -502,6 +503,8 @@ public class AuthServiceImpl implements AuthService {
         if (userId != null) {
             updateLoginRecord(userId);
             jwtTokenService.revokeRefreshToken(userId);
+            // 登出时立即标记离线（WebSocket 随后也会触发，双重保障）
+            userMapper.updateUserOnlineStatus(userId, "offline");
         }
 
         log.info("用户登出成功");
@@ -562,12 +565,7 @@ public class AuthServiceImpl implements AuthService {
         int coinAwarded = UserConstant.CoinAction.getBaseCoin(UserConstant.ExpAction.COMPLETE_PROFILE);
         int expAwarded = UserConstant.ExpAction.getBaseExp(UserConstant.ExpAction.COMPLETE_PROFILE);
 
-        // 发放电力（同步写入DB）
-        if (coinAwarded > 0) {
-            userMapper.addCoinBalance(userId, coinAwarded);
-        }
-
-        // 发放经验（同步写入DB，写入user_exp_record表）
+        // 发放经验（同步写入DB，写入user_exp_record表；expService内部已同步增加电力）
         expService.addExperience(userId, UserConstant.ExpAction.COMPLETE_PROFILE, "完善资料奖励");
 
         // 写入user_profile_reward表（持久化领取记录；表未创建则跳过）
@@ -611,7 +609,7 @@ public class AuthServiceImpl implements AuthService {
     public Map<String, Object> refreshToken(String refreshToken) {
         String newAccessToken = jwtTokenService.refreshAccessToken(refreshToken);
         if (newAccessToken == null) {
-            throw new BusinessException("Refresh Token无效或已过期");
+            throw new BusinessException("登录已过期，正在尝试重新登录，请稍等...");
         }
 
         Map<String, Object> data = new HashMap<>();
@@ -686,24 +684,10 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 验证密码（支持BCrypt和MD5→BCrypt迁移）
+     * 验证密码（BCrypt）
      */
     private boolean verifyPassword(String rawPassword, User user) {
-        String storedPassword = user.getPassword();
-
-        if (BCryptUtil.isBCryptPassword(storedPassword)) {
-            return BCryptUtil.matches(rawPassword, storedPassword);
-        }
-
-        // MD5兼容：验证后异步迁移到BCrypt
-        String md5Hash = Md5Util.md5Encrypt(rawPassword);
-        if (md5Hash.equals(storedPassword)) {
-            asyncTaskService.migratePassword(user.getId(), rawPassword);
-            log.info("密码将从MD5异步迁移到BCrypt：userId={}", user.getId());
-            return true;
-        }
-
-        return false;
+        return BCryptUtil.matches(rawPassword, user.getPassword());
     }
 
     /**
@@ -792,16 +776,20 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 构建登录记录
+     * 构建登录记录，自动识别 identifier 为邮箱或手机号
      */
-    private LoginRecord buildLoginRecord(Integer userId, String username, String phone, String loginType,
+    private LoginRecord buildLoginRecord(Integer userId, String username, String identifier, String loginType,
                                          String loginIp, String loginLocation,
                                          String userAgent, String browser, String os,
                                          String status, String failReason) {
         LoginRecord record = new LoginRecord();
         record.setUserId(userId);
         record.setUsername(username);
-        record.setPhone(phone);
+        if (identifier != null && isEmail(identifier)) {
+            record.setEmail(identifier);
+        } else {
+            record.setPhone(identifier);
+        }
         record.setLoginType(loginType);
         record.setLoginIp(loginIp);
         record.setLoginLocation(loginLocation);

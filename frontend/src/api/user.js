@@ -1,22 +1,27 @@
 
 //导入request.js文件
 import request from '@/utils/requests'
+import { hashPassword } from '@/utils/crypto'
 
 //提供调用注册接口的方法
-export const userRegisterService = (registerData) => {
+export const userRegisterService = async (registerData) => {
   //借助于urlsearchparams对象，将params对象中的参数转换为url编码的字符串
   const params = new URLSearchParams()
   for (let key in registerData) {
-    params.append(key, registerData[key]);
+    if (key === 'password') {
+      params.append(key, await hashPassword(registerData[key]));
+    } else {
+      params.append(key, registerData[key]);
+    }
   }
   return request.post('/user/register', params);
 }
 
 //提供调用根据用户手机号或邮箱和密码登录接口的方法（支持手机号或邮箱）
-export const userLoginService = (loginData) => {
+export const userLoginService = async (loginData) => {
   const params = new URLSearchParams()
   params.append('account', loginData.account);
-  params.append('password', loginData.password);
+  params.append('password', await hashPassword(loginData.password));
   if (loginData.captchaUuid) params.append('captchaUuid', loginData.captchaUuid);
   if (loginData.captchaCode) params.append('captchaCode', loginData.captchaCode);
   return request.post('/user/login', params);
@@ -81,12 +86,12 @@ export const useUpdateAvatarService = (avatarUrl) => {
 }
 
 //提供用户更新密码的方法，
-export const useUpdatePasswordService = (params) => {
-  return request.patch('/user/updatePwd', 
-    { new_pwd: params.newPassword, re_pwd: params.confirmNewPassword, code: params.code },
+export const useUpdatePasswordService = async (params) => {
+  return request.patch('/user/updatePwd',
+    { new_pwd: await hashPassword(params.newPassword), re_pwd: await hashPassword(params.confirmNewPassword), code: params.code },
      {
     headers: {
-      'Content-Type': 'application/json'  // 明确指定 JSON 格式  
+      'Content-Type': 'application/json'  // 明确指定 JSON 格式
     }
   });
 }
@@ -112,8 +117,11 @@ export const changeAccountService = (data) => {
 }
 
 // 忘记密码（无需登录态）
-export const useResetPwdByCodeService = (data) => {
-  return request.post('/user/resetPwdByCode', data, {
+export const useResetPwdByCodeService = async (data) => {
+  const hashed = { ...data }
+  if (data.newPwd) hashed.newPwd = await hashPassword(data.newPwd)
+  if (data.rePwd) hashed.rePwd = await hashPassword(data.rePwd)
+  return request.post('/user/resetPwdByCode', hashed, {
     headers: { 'Content-Type': 'application/json' }
   });
 }

@@ -45,7 +45,7 @@
           </button>
 
           <div class="time-display">
-            {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
+            {{ formatTime(currentTime) }} / {{ formatDuration(duration) }}
           </div>
 
           <div class="right-controls">
@@ -117,6 +117,8 @@ const props = defineProps({
   loop: { type: Boolean, default: false },
   muted: { type: Boolean, default: false },
   playbackRate: { type: Number, default: 1.0 },
+  // 可选：外部传入的 duration（API 数据里有则传入，video 原生不足时回退用）
+  duration: { type: Number, default: 0 },
   // 弹幕所需媒体信息
   videoId: { type: Number, default: null },
   mediaSource: { type: String, default: 'user_media' }
@@ -126,7 +128,8 @@ const emit = defineEmits(['play', 'pause', 'ended', 'timeupdate', 'volumechange'
 
 const userStore = useUserInfoStore()
 
-// Core refs
+// Fallback duration（setVideo 传入的外部时长，handleLoadedMetadata 中视频原生时长无效时使用）
+const fallbackDuration = ref(0)
 const videoElement = ref(null)
 const danmakuLayer = ref(null)
 const danmakuInputRef = ref(null)
@@ -290,7 +293,8 @@ function handleTimeUpdate() {
   }
 }
 function handleLoadedMetadata() {
-  duration.value = videoElement.value.duration
+  const nativeDuration = videoElement.value.duration
+  duration.value = isFinite(nativeDuration) && nativeDuration > 0 ? nativeDuration : (props.duration || fallbackDuration.value || 0)
   videoElement.value.volume = volume.value
   videoElement.value.playbackRate = playbackRate.value
   checkOrientation()
@@ -334,12 +338,26 @@ function updateHoverPosition(e) {
   hoverTime.value = pos * duration.value
 }
 function formatTime(seconds) {
-  if (isNaN(seconds)) return '00:00'
+  const num = Number(seconds)
+  if (!isFinite(num) || num < 0) return '00:00'
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
   const secs = Math.floor(seconds % 60)
   if (hours > 0) return `${hours}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
   return `${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
+}
+function formatDuration(seconds) {
+  const num = Number(seconds)
+  if (!isFinite(num) || num <= 0) return '00:00'
+  const totalSecs = Math.floor(num)
+  const dec = Math.round((num - totalSecs) * 100)
+  const hours = Math.floor(totalSecs / 3600)
+  const minutes = Math.floor((totalSecs % 3600) / 60)
+  const secs = totalSecs % 60
+  const time = hours > 0
+    ? `${hours}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
+    : `${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
+  return `${time}.${dec.toString().padStart(2, '0')}`
 }
 function handleFullscreenChange() {
   isFullscreen.value = !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement)
@@ -401,6 +419,7 @@ const setVideo = (params) => {
   if (videoElement.value) {
     videoElement.value.src = params.src
     if (params.poster) videoElement.value.poster = params.poster
+    if (params.duration) fallbackDuration.value = params.duration
   }
 }
 
@@ -423,7 +442,7 @@ defineExpose({
   background: #000;
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0px 100px rgba(240, 86, 176, 0.9);
 }
 .video-wrapper {
   position: relative;
