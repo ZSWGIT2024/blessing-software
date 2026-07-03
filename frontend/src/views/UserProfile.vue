@@ -76,12 +76,19 @@
             <span class="vip-type" v-else-if="userInfoStore.currentUser.vipType == 3" title="年度VIP">年VIP</span>
             <span class="vip-type" v-else-if="userInfoStore.currentUser.vipType == 4" title="永久VIP">永久VIP</span>
             @{{ userInfoStore.currentUser.username || '未命名用户' }}
-            <span class="online-dot" title="在线" v-if="userInfoStore.currentUser.isOnline"></span>
-            <span class="offline-dot" title="离线" v-else></span>
+            <span class="online-dot" title="在线" v-if="userInfoStore.currentUser.isOnline && !userInfoStore.isMuted"></span>
+            <span class="offline-dot" title="离线" v-else-if="!userInfoStore.currentUser.isOnline && !userInfoStore.isMuted"></span>
+            <span class="muted-dot" title="已被禁言" v-if="userInfoStore.isMuted">🚫</span>
             <button v-if="isCurrentUser" class="detail-btn" @click="openDetailModal" title="系统详情">📋 详情</button>
           </h3>
           <p>昵称：
             <span class="nickname-span" title="昵称">{{ userInfoStore.currentUser.nickname || '未命名昵称' }}</span>
+          </p>
+          <p v-if="userInfoStore.isMuted" class="muted-warning">
+            ⚠️ 您已被禁言
+            <span v-if="userInfoStore.userMuteReason">，原因：{{ userInfoStore.userMuteReason }}</span>
+            <span v-if="userInfoStore.userMuteEndTime">，解禁时间：{{ userInfoStore.userMuteEndTime }}</span>
+            <span v-if="!userInfoStore.userMuteEndTime">（永久禁言）</span>
           </p>
           <p>IP属地：
             <span class="ip-location-span" title="IP属地">{{ cl(userInfoStore.currentUser.lastLoginLocation ||
@@ -789,6 +796,13 @@ const claimCompletionReward = async () => {
       if (profileCompletion.value) {
         profileCompletion.value.claimed = true
       }
+      // 刷新用户数据，确保经验和电力值及时更新
+      try {
+        const userRes = await request.get('/user/userInfo')
+        if (userRes?.code === 0 && userRes.data) {
+          userInfoStore.setInfo(userRes.data)
+        }
+      } catch { /* ignore */ }
     } else {
       console.error('领取奖励失败:', res.msg)
     }
@@ -1482,5 +1496,26 @@ p {
 
 .idle-text {
   color: #999;
+}
+
+/* 禁言状态指示 */
+.muted-dot {
+  display: inline-block;
+  font-size: 14px;
+  margin-left: 6px;
+  vertical-align: middle;
+  cursor: help;
+}
+
+.muted-warning {
+  color: #faad14;
+  font-size: 13px;
+  font-weight: 500;
+  margin: 4px 0 0 0;
+  padding: 4px 10px;
+  background: #fffbe6;
+  border: 1px solid #ffe58f;
+  border-radius: 4px;
+  display: inline-block;
 }
 </style>

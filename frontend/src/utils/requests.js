@@ -3,6 +3,7 @@ import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import { useTokenStore } from '@/stores/token'
 import router from '@/router'
+import websocketService from '@/utils/websocket'
 
 const baseUrl = '/api'
 const instance = axios.create({
@@ -52,7 +53,11 @@ instance.interceptors.response.use(
             return result.data
         }
 
-        const errorMsg = result.data.msg || result.data.message || '操作失败'
+        let errorMsg = result.data.msg || result.data.message || '操作失败'
+        // 截断过长的错误消息，防止数据库错误信息全量展示
+        if (errorMsg.length > 100) {
+            errorMsg = errorMsg.substring(0, 100) + '...'
+        }
         ElMessage.error(errorMsg)
         const error = new Error(errorMsg)
         error.code = result.data.code
@@ -76,6 +81,7 @@ instance.interceptors.response.use(
                     }).then(res => {
                         if (res.code === 0 && res.data?.accessToken) {
                             tokenStore.setToken(res.data.accessToken)
+                            websocketService.updateToken(res.data.accessToken)
                             onTokenRefreshed(res.data.accessToken)
                             originalRequest.headers.Authorization = 'Bearer ' + res.data.accessToken
                             return instance(originalRequest)

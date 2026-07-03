@@ -68,21 +68,9 @@ public interface SystemMessageService {
     Result<?> deleteSystemMessage(String messageId);
 
     /**
-     * 获取用户当前的活跃系统消息
-     * <p>
-     * 返回满足以下条件之一的消息：
-     * <ul>
-     *   <li>目标类型为all（全站通知）</li>
-     *   <li>目标类型为user且targetId匹配当前用户</li>
-     *   <li>目标类型为group且targetId是用户所在的群</li>
-     * </ul>
-     * 同时要求消息激活状态为true且未过期（到期时间为null或大于当前时间）。
-     * </p>
-     *
-     * @param userId 用户ID
-     * @return 符合条件的活跃系统消息列表
+     * 获取全局活跃系统消息（仅 targetType = 'all'，无需登录）
      */
-    Result<List<SystemMessageDTO>> getActiveMessages(Integer userId);
+    Result<List<SystemMessageDTO>> getActiveMessages();
 
     /**
      * 获取全部系统消息

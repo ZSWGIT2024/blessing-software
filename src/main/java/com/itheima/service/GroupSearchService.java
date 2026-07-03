@@ -30,13 +30,25 @@ public class GroupSearchService {
     public EsSearchResult<GroupDocument> search(String keyword, int pageNum, int pageSize) {
         var queryBuilder = NativeQuery.builder();
 
+        // 使用 bool 查询：multiMatch(分词匹配) + wildcard(模糊匹配)，任一命中即可
         queryBuilder.withQuery(q -> q
-                .bool(b -> b
-                        .must(m -> m
-                                .multiMatch(mm -> mm
-                                        .fields("name^3", "description")
-                                        .query(keyword)))
-                        .filter(f -> f.term(t -> t.field("isDissolved").value(false)))));
+                .bool(b -> {
+                    b.filter(f -> f.term(t -> t.field("isDissolved").value(false)));
+                    b.must(m -> m
+                            .bool(inner -> inner
+                                    .should(s -> s.multiMatch(mm -> mm
+                                            .fields("name^3", "description")
+                                            .query(keyword)))
+                                    .should(s -> s.wildcard(w -> w
+                                            .field("name")
+                                            .wildcard("*" + keyword + "*")
+                                            .boost(1.5f)))
+                                    .should(s -> s.wildcard(w -> w
+                                            .field("description")
+                                            .wildcard("*" + keyword + "*")))
+                                    .minimumShouldMatch("1")));
+                    return b;
+                }));
 
         // 高亮配置
         HighlightParameters params = HighlightParameters.builder()

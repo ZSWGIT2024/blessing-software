@@ -34,4 +34,46 @@
         ORDER BY COALESCE(lm.create_time, cgm.join_time) DESC
     </select>
 
+    <!-- ==================== Admin ==================== -->
+
+    <select id="selectAllGroupsForAdmin" resultType="com.itheima.pojo.ChatGroup">
+        SELECT cg.*, ou.username AS ownerName
+        FROM chat_group cg
+        LEFT JOIN user ou ON cg.owner_id = ou.id
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (cg.name LIKE CONCAT('%', #{keyword}, '%')
+                     OR cg.description LIKE CONCAT('%', #{keyword}, '%')
+                     OR cg.group_id LIKE CONCAT('%', #{keyword}, '%')
+                     OR ou.username LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="status == 'active'">AND cg.is_dissolved = 0</if>
+            <if test="status == 'dissolved'">AND cg.is_dissolved = 1</if>
+            <if test="joinPermission != null and joinPermission != ''">
+                AND cg.join_permission = #{joinPermission}
+            </if>
+        </where>
+        ORDER BY cg.create_time DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countAllGroupsForAdmin" resultType="int">
+        SELECT COUNT(*)
+        FROM chat_group cg
+        LEFT JOIN user ou ON cg.owner_id = ou.id
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (cg.name LIKE CONCAT('%', #{keyword}, '%')
+                     OR cg.description LIKE CONCAT('%', #{keyword}, '%')
+                     OR cg.group_id LIKE CONCAT('%', #{keyword}, '%')
+                     OR ou.username LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="status == 'active'">AND cg.is_dissolved = 0</if>
+            <if test="status == 'dissolved'">AND cg.is_dissolved = 1</if>
+            <if test="joinPermission != null and joinPermission != ''">
+                AND cg.join_permission = #{joinPermission}
+            </if>
+        </where>
+    </select>
+
 </mapper>

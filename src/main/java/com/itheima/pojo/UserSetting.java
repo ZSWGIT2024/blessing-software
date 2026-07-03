@@ -70,12 +70,16 @@ public class UserSetting {
 
     // ===== 辅助方法 =====
     public boolean isMuted() {
-        return "muted".equals(muteStatus) && muteEndTime != null
-                && muteEndTime.isAfter(LocalDateTime.now());
+        if (!"muted".equals(muteStatus)) return false;
+        // null = 永久禁言
+        if (muteEndTime == null) return true;
+        return muteEndTime.isAfter(LocalDateTime.now());
     }
 
     public boolean isBanned() {
-        return "banned".equals(banStatus) && banEndTime != null
-                && banEndTime.isAfter(LocalDateTime.now());
+        if (!"banned".equals(banStatus)) return false;
+        // null = 永久封禁
+        if (banEndTime == null) return true;
+        return banEndTime.isAfter(LocalDateTime.now());
     }
 }

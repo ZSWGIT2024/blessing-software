@@ -87,7 +87,7 @@ public class ReportServiceImpl implements ReportService {
         } catch (Exception e) {
             log.error("获取举报列表失败", e);
             result.put("success", false);
-            result.put("message", "获取举报列表失败: " + e.getMessage());
+            result.put("message", "获取举报列表失败，请稍后重试");
         }
 
         return result;
@@ -143,7 +143,7 @@ public class ReportServiceImpl implements ReportService {
         } catch (Exception e) {
             log.error("处理举报失败", e);
             result.put("success", false);
-            result.put("message", "处理举报失败: " + e.getMessage());
+            result.put("message", "处理举报失败，请稍后重试");
         }
 
         return result;
@@ -189,7 +189,7 @@ public class ReportServiceImpl implements ReportService {
         } catch (Exception e) {
             log.error("驳回举报失败", e);
             result.put("success", false);
-            result.put("message", "驳回举报失败: " + e.getMessage());
+            result.put("message", "驳回举报失败，请稍后重试");
         }
 
         return result;

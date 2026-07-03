@@ -169,6 +169,16 @@ const cancelEdit = (platform) => {
 }
 
 const savePlatform = async (platform) => {
+  //如果编辑的值和原来的值相同，则不进行保存
+  if (platform.editValue === platform.value) {
+    platform.editing = false
+    return
+  }
+  // 如果编辑的值为空，则提示用户输入链接
+  if (!platform.editValue) {
+    ElMessage.error('请输入链接')
+    return
+  }
   platform.value = platform.editValue
   platform.editing = false
   await persistLinks()

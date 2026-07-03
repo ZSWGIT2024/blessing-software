@@ -484,4 +484,36 @@ public interface GroupChatService {
      * @return {available: bool, message: str}
      */
     Map<String, Object> checkGroupNameAvailability(String name, String excludeGroupId);
+
+    // ==================== Admin ====================
+
+    /**
+     * 管理员：分页获取所有群组列表（含已解散）
+     */
+    Result<Map<String, Object>> getAdminGroupList(Integer page, Integer size, String keyword, String status, String joinPermission);
+
+    /**
+     * 管理员：获取群组详情（含已解散）
+     */
+    Result<GroupInfoDTO> getAdminGroupInfo(String groupId);
+
+    /**
+     * 管理员：更新群组信息
+     */
+    Result<GroupInfoDTO> adminUpdateGroup(String groupId, UpdateGroupDTO dto);
+
+    /**
+     * 管理员：解散/删除群组
+     */
+    Result<?> adminDissolveGroup(String groupId);
+
+    /**
+     * 管理员：恢复已解散的群组
+     */
+    Result<?> adminRestoreGroup(String groupId);
+
+    /**
+     * 管理员：永久删除群组（同时删除所有成员记录）
+     */
+    Result<?> adminDeleteGroupPermanent(String groupId);
 }

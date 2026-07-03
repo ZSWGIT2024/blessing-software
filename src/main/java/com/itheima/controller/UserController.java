@@ -393,7 +393,7 @@ public class UserController {
             return Result.error(e.getMessage());
         } catch (Exception e) {
             log.error("领取资料完善奖励异常: userId={}", userId, e);
-            return Result.error("领取奖励失败: " + e.getMessage());
+            return Result.error("领取奖励失败，请稍后重试");
         }
     }
 

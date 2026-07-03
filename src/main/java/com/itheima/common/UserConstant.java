@@ -17,6 +17,7 @@ public class UserConstant {
     // 账号状态
     public static final String STATUS_ACTIVE = "active";
     public static final String STATUS_BANNED = "banned";
+    public static final String STATUS_MUTED = "muted";
     public static final String STATUS_DELETED = "deleted";
 
     //是否在线
@@ -214,7 +215,7 @@ public class UserConstant {
     // ===== 群聊限制配置 =====
     public static final int MAX_GROUPS_NORMAL = 5;       // 普通用户最多创建5个群
     public static final int MAX_GROUPS_VIP = 20;         // VIP最多创建20个群
-    public static final int GROUP_MAX_MEMBERS = 200;     // 群最大成员数
+    public static final int GROUP_MAX_MEMBERS = 500;     // 群最大成员数
 
     // 群成员角色
     public static final String GROUP_ROLE_OWNER = "owner";

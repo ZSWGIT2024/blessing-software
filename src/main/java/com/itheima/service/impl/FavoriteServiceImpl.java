@@ -1,5 +1,6 @@
 package com.itheima.service.impl;
 
+import com.itheima.exception.BusinessException;
 import com.itheima.mapper.FavoriteMapper;
 import com.itheima.pojo.Favorite;
 import com.itheima.pojo.FavoriteFolder;
@@ -35,15 +36,15 @@ public class FavoriteServiceImpl implements FavoriteService {
         Integer userId = getUserId();
 
         if (!StringUtils.hasText(folderName)) {
-            throw new RuntimeException("收藏夹名称不能为空");
+            throw new BusinessException("收藏夹名称不能为空");
         }
         if (folderName.length() > 50) {
-            throw new RuntimeException("收藏夹名称不能超过50个字符");
+            throw new BusinessException("收藏夹名称不能超过50个字符");
         }
 
         int count = favoriteMapper.countFoldersByUser(userId);
         if (count >= MAX_FOLDERS_PER_USER) {
-            throw new RuntimeException("每个用户最多创建 " + MAX_FOLDERS_PER_USER + " 个收藏夹");
+            throw new BusinessException("每个用户最多创建 " + MAX_FOLDERS_PER_USER + " 个收藏夹");
         }
 
         FavoriteFolder folder = new FavoriteFolder();
@@ -68,18 +69,18 @@ public class FavoriteServiceImpl implements FavoriteService {
         Integer userId = getUserId();
         FavoriteFolder folder = favoriteMapper.selectFolderById(folderId);
         if (folder == null) {
-            throw new RuntimeException("收藏夹不存在");
+            throw new BusinessException("收藏夹不存在");
         }
         if (!folder.getUserId().equals(userId)) {
-            throw new RuntimeException("无权修改该收藏夹");
+            throw new BusinessException("无权修改该收藏夹");
         }
 
         if (folderName != null) {
             if (!StringUtils.hasText(folderName)) {
-                throw new RuntimeException("收藏夹名称不能为空");
+                throw new BusinessException("收藏夹名称不能为空");
             }
             if (folderName.length() > 50) {
-                throw new RuntimeException("收藏夹名称不能超过50个字符");
+                throw new BusinessException("收藏夹名称不能超过50个字符");
             }
             folder.setFolderName(folderName);
         }
@@ -105,10 +106,10 @@ public class FavoriteServiceImpl implements FavoriteService {
         Integer userId = getUserId();
         FavoriteFolder folder = favoriteMapper.selectFolderById(folderId);
         if (folder == null) {
-            throw new RuntimeException("收藏夹不存在");
+            throw new BusinessException("收藏夹不存在");
         }
         if (!folder.getUserId().equals(userId)) {
-            throw new RuntimeException("无权删除该收藏夹");
+            throw new BusinessException("无权删除该收藏夹");
         }
 
         favoriteMapper.clearFolderByFolderId(folderId);
@@ -252,16 +253,16 @@ public class FavoriteServiceImpl implements FavoriteService {
         if (folderId != null && folderId > 0) {
             FavoriteFolder folder = favoriteMapper.selectFolderById(folderId);
             if (folder == null) {
-                throw new RuntimeException("收藏夹不存在");
+                throw new BusinessException("收藏夹不存在");
             }
             if (!folder.getUserId().equals(userId)) {
-                throw new RuntimeException("无权操作该收藏夹");
+                throw new BusinessException("无权操作该收藏夹");
             }
         }
 
         int rows = favoriteMapper.moveToFolder(favoriteId, folderId);
         if (rows == 0) {
-            throw new RuntimeException("收藏记录不存在或无权操作");
+            throw new BusinessException("收藏记录不存在或无权操作");
         }
         favoriteCacheService.evictAllFavoriteCache(userId);
         log.info("用户 {} 将收藏 {} 移动到收藏夹: {}", userId, favoriteId, folderId);
@@ -272,7 +273,7 @@ public class FavoriteServiceImpl implements FavoriteService {
     public void removeFromFolder(Integer favoriteId) {
         int rows = favoriteMapper.removeFromFolder(favoriteId);
         if (rows == 0) {
-            throw new RuntimeException("收藏记录不存在或无权操作");
+            throw new BusinessException("收藏记录不存在或无权操作");
         }
         Integer userId = getUserId();
         favoriteCacheService.evictAllFavoriteCache(userId);
@@ -285,7 +286,7 @@ public class FavoriteServiceImpl implements FavoriteService {
         Integer userId = getUserId();
         int rows = favoriteMapper.delete(favoriteId, userId);
         if (rows == 0) {
-            throw new RuntimeException("收藏记录不存在或无权操作");
+            throw new BusinessException("收藏记录不存在或无权操作");
         }
         favoriteCacheService.evictAllFavoriteCache(userId);
         log.info("用户 {} 删除了收藏: {}", userId, favoriteId);
@@ -296,16 +297,16 @@ public class FavoriteServiceImpl implements FavoriteService {
     public void batchMoveToFolder(List<Integer> ids, Integer folderId) {
         Integer userId = getUserId();
         if (ids == null || ids.isEmpty()) {
-            throw new RuntimeException("请选择要移动的收藏记录");
+            throw new BusinessException("请选择要移动的收藏记录");
         }
 
         if (folderId != null && folderId > 0) {
             FavoriteFolder folder = favoriteMapper.selectFolderById(folderId);
             if (folder == null) {
-                throw new RuntimeException("收藏夹不存在");
+                throw new BusinessException("收藏夹不存在");
             }
             if (!folder.getUserId().equals(userId)) {
-                throw new RuntimeException("无权操作该收藏夹");
+                throw new BusinessException("无权操作该收藏夹");
             }
         }
 
@@ -319,7 +320,7 @@ public class FavoriteServiceImpl implements FavoriteService {
     public void batchRemoveFromFolder(List<Integer> ids) {
         Integer userId = getUserId();
         if (ids == null || ids.isEmpty()) {
-            throw new RuntimeException("请选择要移出的收藏记录");
+            throw new BusinessException("请选择要移出的收藏记录");
         }
         favoriteMapper.batchRemoveFromFolder(ids);
         favoriteCacheService.evictAllFavoriteCache(userId);
@@ -331,7 +332,7 @@ public class FavoriteServiceImpl implements FavoriteService {
     public void batchDeleteFavorites(List<Integer> ids) {
         Integer userId = getUserId();
         if (ids == null || ids.isEmpty()) {
-            throw new RuntimeException("请选择要删除的收藏记录");
+            throw new BusinessException("请选择要删除的收藏记录");
         }
         favoriteMapper.batchDelete(ids, userId);
         favoriteCacheService.evictAllFavoriteCache(userId);
@@ -343,7 +344,7 @@ public class FavoriteServiceImpl implements FavoriteService {
     private Integer getUserId() {
         Integer userId = ThreadLocalUtil.getUserId();
         if (userId == null) {
-            throw new RuntimeException("用户未登录");
+            throw new BusinessException("用户未登录");
         }
         return userId;
     }

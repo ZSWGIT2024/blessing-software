@@ -4,6 +4,7 @@ package com.itheima.service.impl;
 import com.itheima.common.RelationConstant;
 import com.itheima.common.UserConstant;
 import com.itheima.dto.*;
+import com.itheima.exception.BusinessException;
 import com.itheima.mapper.*;
 import com.itheima.pojo.*;
 import com.itheima.service.AvatarFrameService;
@@ -124,7 +125,7 @@ public class SocialServiceImpl implements SocialService {
             //获取用户头像框地址
             // 1. 查询用户当前使用的头像框ID
             AvatarFrame  frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
-            apply.setApplicantAvatarFrame(frame.getUrl());
+            apply.setApplicantAvatarFrame(frame != null ? frame.getUrl() : null);
         }
 
         // 存入缓存
@@ -143,7 +144,7 @@ public class SocialServiceImpl implements SocialService {
             //获取用户头像框地址
             // 1. 查询用户当前使用的头像框ID
             AvatarFrame  frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
-            apply.setReceiverAvatarFrame(frame.getUrl());
+            apply.setReceiverAvatarFrame(frame != null ? frame.getUrl() : null);
         }
 
         return Result.success(applies);
@@ -217,7 +218,7 @@ public class SocialServiceImpl implements SocialService {
 
         } catch (Exception e) {
             log.error("接受好友申请失败", e);
-            throw new RuntimeException("接受好友申请失败");
+            throw new BusinessException("接受好友申请失败");
         }
     }
 
@@ -304,7 +305,7 @@ public class SocialServiceImpl implements SocialService {
             friend.setFriendUsername(user.getUsername());
             friend.setFriendNickname(user.getNickname());
             friend.setFriendAvatar(user.getAvatar());
-            friend.setFriendAvatarFrame(frame.getUrl());
+            friend.setFriendAvatarFrame(frame != null ? frame.getUrl() : null);
             friend.setIsOnline(user.getIsOnline());
             friend.setGroupName(relation.getGroupName());
             friend.setRemark(relation.getRemark());
@@ -353,7 +354,7 @@ public class SocialServiceImpl implements SocialService {
             friend.setFriendUsername(user.getUsername());
             friend.setFriendNickname(user.getNickname());
             friend.setFriendAvatar(user.getAvatar());
-            friend.setFriendAvatarFrame(frame.getUrl());
+            friend.setFriendAvatarFrame(frame != null ? frame.getUrl() : null);
             friend.setIsOnline(user.getIsOnline());
             friend.setGroupName(relation.getGroupName());
             friend.setRemark(relation.getRemark());
@@ -386,7 +387,7 @@ public class SocialServiceImpl implements SocialService {
                     //获取用户头像框地址
                     // 1. 查询用户当前使用的头像框ID
                     AvatarFrame  frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
-                    friend.setFriendAvatarFrame(frame.getUrl());
+                    friend.setFriendAvatarFrame(frame != null ? frame.getUrl() : null);
                 }
                 FriendGroupDTO dto = convertToDTO(group);
                 dto.setFriendCount(friendRelationMapper.countFriendsInGroup(userId, group.getGroupName()));
@@ -544,7 +545,7 @@ public class SocialServiceImpl implements SocialService {
 
             //获取用户头像框
             AvatarFrame frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
-            dto.setAvatarFrame(frame.getUrl());
+            dto.setAvatarFrame(frame != null ? frame.getUrl() : null);
             // 设置等级相关
             dto.setNextLevelExp(UserConstant.getNextLevelRequiredExp(user.getLevel()));
 
@@ -616,7 +617,7 @@ public class SocialServiceImpl implements SocialService {
             follow.setFollowingUsername(user.getUsername());
             follow.setFollowingNickname(user.getNickname());
             follow.setFollowingAvatar(user.getAvatar());
-            follow.setFollowingAvatarFrame(frame.getUrl());
+            follow.setFollowingAvatarFrame(frame != null ? frame.getUrl() : null);
             if (followData != null){
                 follow.setRelationType(followData.getRelationType());
                 follow.setRemark(followData.getRemark());
@@ -656,7 +657,7 @@ public class SocialServiceImpl implements SocialService {
             follower.setFollowerUsername(user.getUsername());
             follower.setFollowerNickname(user.getNickname());
             follower.setFollowerAvatar(user.getAvatar());
-            follower.setFollowerAvatarFrame(frame.getUrl());
+            follower.setFollowerAvatarFrame(frame != null ? frame.getUrl() : null);
             if (followData != null){
                 follower.setRelationType(followData.getRelationType());
                 follower.setRemark(followData.getRemark());
@@ -679,6 +680,12 @@ public class SocialServiceImpl implements SocialService {
                               String chatType, String contentType, String messageId,
                               Map<String, Object> extraData) {
         try {
+            // 检查用户全局状态（封禁/禁言）
+            User sender = userMapper.findUserById(senderId);
+            if (sender == null) return Result.error("用户不存在");
+            if ("banned".equals(sender.getStatus())) return Result.error("您的账号已被封禁，无法发送消息");
+            if ("muted".equals(sender.getStatus())) return Result.error("您已被禁言，无法发送消息");
+
             // 1. 频率限制检查
             if (!rateLimitService.checkMessageRate(senderId)) {
                 return Result.error("发送消息过于频繁，请稍后再试");
@@ -745,7 +752,7 @@ public class SocialServiceImpl implements SocialService {
             // 插入聊天消息
             int result = socialMapper.insertChatMessage(chatMessage);
             if (result <= 0) {
-                throw new RuntimeException("插入聊天消息失败");
+                throw new BusinessException("插入聊天消息失败");
             }
 
             // 发送私聊消息经验奖励（无每日上限）
@@ -809,7 +816,7 @@ public class SocialServiceImpl implements SocialService {
 
         } catch (Exception e) {
             log.error("发送消息失败", e);
-            return Result.error("消息发送失败: " + e.getMessage());
+            return Result.error("消息发送失败，请稍后重试");
         }
     }
     @Override
@@ -1097,15 +1104,13 @@ public class SocialServiceImpl implements SocialService {
 
                 // 获取用户信息
                 User user = userMapper.findUserById(otherUserId);
-                //获取用户头像框地址
-                // 1. 查询用户当前使用的头像框ID
-                AvatarFrame  frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
                 if (user != null) {
+                    AvatarFrame frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
                     chat.setRelatedUserId(user.getId());
                     chat.setUsername(user.getUsername());
                     chat.setNickname(user.getNickname());
                     chat.setAvatar(user.getAvatar());
-                    chat.setAvatarFrame(frame.getUrl());
+                    chat.setAvatarFrame(frame != null ? frame.getUrl() : null);
                     chat.setIsOnline(user.getIsOnline());
                 }
 
@@ -1265,54 +1270,54 @@ public class SocialServiceImpl implements SocialService {
                 User receiver  = userMapper.findUserById((Integer) row.get("receiver_id"));
                 FriendRelation  relation = socialMapper.selectFriendRelation((Integer) row.get("receiver_id"),(Integer) row.get("sender_id") );
 
-                //获取用户头像框地址
-               // 1. 查询用户当前使用的头像框ID
-            AvatarFrame  uploaderFrame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
-            AvatarFrame  receiverFrame = avatarFrameServiceImpl.getCurrentFrame(receiver.getId());
-                //获取接收者的信息
-                receiverInfo.setId(receiver.getId());
-                receiverInfo.setUsername(receiver.getUsername());
-                receiverInfo.setNickname(receiver.getNickname());
-                receiverInfo.setAvatar(receiver.getAvatar());
-                receiverInfo.setAvatarFrame(receiverFrame.getUrl());
-                receiverInfo.setLevel(receiver.getLevel());
-                receiverInfo.setVipType(receiver.getVipType());
-                receiverInfo.setFollowerCount(receiver.getFollowerCount());
-                receiverInfo.setIsFollowed(followMapper.exists((Integer) row.get("sender_id"), (Integer) row.get("receiver_id")) > 0);
-                receiverInfo.setIsFriend(socialMapper.checkFriendRelationExists((Integer) row.get("sender_id"), (Integer) row.get("receiver_id")) > 0);
+                if (user != null && receiver != null) {
+                    AvatarFrame uploaderFrame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
+                    AvatarFrame receiverFrame = avatarFrameServiceImpl.getCurrentFrame(receiver.getId());
+                    //获取接收者的信息
+                    receiverInfo.setId(receiver.getId());
+                    receiverInfo.setUsername(receiver.getUsername());
+                    receiverInfo.setNickname(receiver.getNickname());
+                    receiverInfo.setAvatar(receiver.getAvatar());
+                    receiverInfo.setAvatarFrame(receiverFrame != null ? receiverFrame.getUrl() : null);
+                    receiverInfo.setLevel(receiver.getLevel());
+                    receiverInfo.setVipType(receiver.getVipType());
+                    receiverInfo.setFollowerCount(receiver.getFollowerCount());
+                    receiverInfo.setIsFollowed(followMapper.exists((Integer) row.get("sender_id"), (Integer) row.get("receiver_id")) > 0);
+                    receiverInfo.setIsFriend(socialMapper.checkFriendRelationExists((Integer) row.get("sender_id"), (Integer) row.get("receiver_id")) > 0);
 
-            if (row.get("file_path") != null) {
-                String remark = null;
-                if (relation != null) {
-                    remark = relation.getRemark();
+                    if (row.get("file_path") != null) {
+                        String remark = null;
+                        if (relation != null) {
+                            remark = relation.getRemark();
+                        }
+                        fileInfo.setId(dto.getFileId());
+                        fileInfo.setUploaderId(user.getId());
+                        fileInfo.setUploaderUsername(user.getUsername());
+                        fileInfo.setUploaderNickname(user.getNickname());
+                        fileInfo.setUploaderAvatar(user.getAvatar());
+                        fileInfo.setUploaderAvatarFrame(uploaderFrame != null ? uploaderFrame.getUrl() : null);
+                        fileInfo.setUploaderRemark(remark);
+                        fileInfo.setReceiverId((Integer) row.get("receiver_id"));
+                        fileInfo.setFileName((String) row.get("file_name"));
+                        fileInfo.setFileUrl((String) row.get("file_path"));
+                        fileInfo.setFileType((String) row.get("file_type"));
+                        fileInfo.setFileSize(formatFileSize((long) row.get("file_size")));
+                        fileInfo.setThumbnailUrl((String) row.get("thumbnail_path"));
+                        fileInfo.setMessageId(row.get("message_id").toString());
+                        fileInfo.setCreateTime((LocalDateTime) row.get("create_time"));
+                    } else {
+                        String remark = null;
+                        if (relation != null) {
+                            remark = relation.getRemark();
+                        }
+                        fileInfo.setUploaderId(user.getId());
+                        fileInfo.setUploaderNickname(user.getNickname());
+                        fileInfo.setUploaderAvatar(user.getAvatar());
+                        fileInfo.setUploaderAvatarFrame(uploaderFrame != null ? uploaderFrame.getUrl() : null);
+                        fileInfo.setReceiverId((Integer) row.get("receiver_id"));
+                        fileInfo.setUploaderRemark(remark);
+                    }
                 }
-                fileInfo.setId(dto.getFileId());
-                fileInfo.setUploaderId(user.getId());
-                fileInfo.setUploaderUsername(user.getUsername());
-                fileInfo.setUploaderNickname(user.getNickname());
-                fileInfo.setUploaderAvatar(user.getAvatar());
-                fileInfo.setUploaderAvatarFrame(uploaderFrame.getUrl());
-                fileInfo.setUploaderRemark(remark);
-                fileInfo.setReceiverId((Integer) row.get("receiver_id"));
-                fileInfo.setFileName((String) row.get("file_name"));
-                fileInfo.setFileUrl((String) row.get("file_path"));
-                fileInfo.setFileType((String) row.get("file_type"));
-                fileInfo.setFileSize(formatFileSize((long) row.get("file_size")));
-                fileInfo.setThumbnailUrl((String) row.get("thumbnail_path"));
-                fileInfo.setMessageId(row.get("message_id").toString());
-                fileInfo.setCreateTime((LocalDateTime) row.get("create_time"));
-            }else {
-                String remark = null;
-                if (relation != null) {
-                    remark = relation.getRemark();
-                }
-                fileInfo.setUploaderId(user.getId());
-                fileInfo.setUploaderNickname(user.getNickname());
-                fileInfo.setUploaderAvatar(user.getAvatar());
-                fileInfo.setUploaderAvatarFrame(uploaderFrame.getUrl());
-                fileInfo.setReceiverId((Integer) row.get("receiver_id"));
-                fileInfo.setUploaderRemark(remark);
-            }
             dto.setFileInfo(fileInfo);
             dto.setReceiverInfo(receiverInfo);
             // 解析扩展数据
@@ -1504,10 +1509,6 @@ public class SocialServiceImpl implements SocialService {
             List<RecentChatDTO> recentChats = socialMapper.selectRecentChatsFromChatMessage(userId, 10);
             //遍历获取用户信息进行赋值
             for (RecentChatDTO chat : recentChats) {
-                User user = userMapper.findUserById(chat.getRelatedUserId());
-                //获取用户头像框地址
-                // 1. 查询用户当前使用的头像框ID
-                AvatarFrame frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
                 //获取最后一条消息内容
                 Map<String, Object> lastMessage = socialMapper.selectLastMessageContent(userId, chat.getRelatedUserId());
                 if (lastMessage != null) {
@@ -1525,13 +1526,17 @@ public class SocialServiceImpl implements SocialService {
                 }
                 chat.setUnreadCount(unreadCount);
                 //获取用户信息
-                chat.setRelatedUserId(user.getId());
-                chat.setUsername(user.getUsername());
-                chat.setNickname(user.getNickname());
-                chat.setAvatar(user.getAvatar());
-                chat.setAvatarFrame(frame.getUrl());
-                chat.setIsFriend(socialMapper.checkFriendRelationExists(userId, chat.getRelatedUserId()) > 0);
-                chat.setIsOnline(user.getIsOnline());
+                User user = userMapper.findUserById(chat.getRelatedUserId());
+                if (user != null) {
+                    AvatarFrame frame = avatarFrameServiceImpl.getCurrentFrame(user.getId());
+                    chat.setRelatedUserId(user.getId());
+                    chat.setUsername(user.getUsername());
+                    chat.setNickname(user.getNickname());
+                    chat.setAvatar(user.getAvatar());
+                    chat.setAvatarFrame(frame != null ? frame.getUrl() : null);
+                    chat.setIsFriend(socialMapper.checkFriendRelationExists(userId, chat.getRelatedUserId()) > 0);
+                    chat.setIsOnline(user.getIsOnline());
+                }
             }
             result.put("recentChats", socialMapper.selectRecentChatsFromChatMessage(userId, 10));
 

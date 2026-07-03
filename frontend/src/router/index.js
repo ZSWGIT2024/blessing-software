@@ -33,6 +33,13 @@ const routes = [
     meta: {guestOnly: true }  // 明确标记为仅访客可访问
   },
 
+  {
+    path: '/about',
+    name: 'AboutMe',
+    component: () => import('@/components/AboutMe.vue'),
+    meta: { title: '关于我' }
+  },
+
   //画廊页面的尝试代码
   {
     path: '/AIGallery',
@@ -67,6 +74,8 @@ const routes = [
         { path: 'feedback', component: FeedbackManagement, name: 'admin-feedback' },
         { path: 'sensitive-words', component: () => import('@/components/admin/SensitiveWordManagement.vue'), name: 'admin-sensitive-words' },
         { path: 'chat', component: () => import('@/components/admin/AdminChatManagement.vue'), name: 'admin-chat' },
+        { path: 'about-me', component: () => import('@/components/admin/AboutMeManagement.vue'), name: 'admin-about-me' },
+        { path: 'welcome', component: () => import('@/components/admin/WelcomeManagement.vue'), name: 'admin-welcome' },
         { path: '', name: 'admin-default', redirect: { name: 'admin-review' } }
       ]
     }

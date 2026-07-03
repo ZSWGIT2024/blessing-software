@@ -610,6 +610,7 @@ const findAndSelectContact = (targetUser) => {
 
 const closeChat = () => {
   // visible.value = false
+  userStore.clearActiveChat()
   emits('update:visible', false)
   emits('close')
   activeContact.value = null
@@ -742,6 +743,7 @@ const selectContact = async (contact) => {
   try {
     showEmojiPicker.value = false
     activeContact.value = contact
+    userStore.setActiveChat({ userId: contact.userId, username: contact.username })
     showContactList.value = false
     hasMoreMessages.value = true
 
@@ -903,6 +905,8 @@ const autoResizeTextarea = (e) => {
 // 修改原有的 sendTextMessage 函数，添加引用消息处理
 const sendTextMessage = async () => {
   if (!newMessage.value.trim() || !activeContact.value || !currentUserId.value) return
+  if (userStore.isBanned) { ElMessage.error('您的账号已被封禁，无法发送消息'); return }
+  if (userStore.isMuted) { ElMessage.error('您已被禁言，无法发送消息'); return }
   if (strangerMsgBlocked.value) { ElMessage.warning(strangerMsgBlockedMsg.value); return }
   if (!isComponentMounted.value) return
   const tempId = currentUserId.value + '_' + activeContact.value.userId + '_' + Date.now()
@@ -1062,7 +1066,7 @@ const formatMessageData = (msg) => {
 
   if (msg.extraData) {
     baseMessage.fileName = msg.extraData.fileName
-    baseMessage.fileUrl = msg.extraData.fileUrl
+    baseMessage.fileUrl = msg.extraData.fileUrl || msg.extraData.imageUrl || msg.extraData.url
     baseMessage.thumbnailUrl = msg.extraData.thumbnailUrl
     baseMessage.shareUrl = msg.extraData.ShareUrl
     baseMessage.shareMsg = msg.extraData.ShareMsg
@@ -1076,7 +1080,7 @@ const formatMessageData = (msg) => {
   } else {
     return {
       ...baseMessage,
-      content: msg.fileInfo?.fileUrl || msg.content || msg.extraData?.fileName,
+      content: baseMessage.fileUrl || msg.fileInfo?.fileUrl || msg.content,
     }
   }
 }
@@ -1856,6 +1860,19 @@ watch(() => props.targetUser, (newVal) => {
 }, { deep: true, immediate: true })
 
 // 在组件挂载时监听新消息
+// 提取为命名函数，确保 onUnmounted 时能正确移除（防止切 tab 重建组件时累积重复 handler）
+const wsNewMessageHandler = (message) => {
+  // 如果当前聊天对象是消息发送者，添加到消息列表
+  if (activeContact.value && activeContact.value.userId === message.senderId) {
+    messages.value.push(formatMessageData(message))
+    scrollToBottom()
+
+    // 标记已读
+    userStore.markMessageAsRead(message.senderId, message.messageId)
+    websocketService.sendReadReceipt(message.senderId, message.messageId)
+  }
+}
+
 onMounted(() => {
   isComponentMounted.value = true
   loadInitialRealData()
@@ -1866,18 +1883,7 @@ onMounted(() => {
     showContactList.value = false
   }
 
-  // 监听 WebSocket 新消息
-  websocketService.on('newMessage', (message) => {
-    // 如果当前聊天对象是消息发送者，添加到消息列表
-    if (activeContact.value && activeContact.value.userId === message.senderId) {
-      messages.value.push(message)
-      scrollToBottom()
-
-      // 标记已读
-      userStore.markMessageAsRead(message.senderId, message.messageId)
-      websocketService.sendReadReceipt(message.senderId, message.messageId)
-    }
-  })
+  websocketService.on('newMessage', wsNewMessageHandler)
 })
 
 // 组件卸载时清理
@@ -1887,6 +1893,9 @@ onUnmounted(() => {
   document.removeEventListener('click', closeMessageMenu)
   document.removeEventListener('click', handleClickOutside) // 添加清理
   window.removeEventListener('resize', handleResize)
+  // 清理 WebSocket handler，防止切 tab 重建组件时累积
+  websocketService.off('newMessage', wsNewMessageHandler)
+  userStore.clearActiveChat()
   // 清理输入状态
   if (typingTimeout) clearTimeout(typingTimeout)
   if (activeContact.value) {

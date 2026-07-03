@@ -100,7 +100,7 @@
 </template>
 
 <script setup>
-import { ref, onBeforeUnmount, onMounted } from 'vue'
+import { ref, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserInfoStore } from '@/stores/userInfo'
 import UserAgreement from './UserAgreement.vue'
@@ -403,10 +403,17 @@ const validateLoginForm = () => {
 }
 
 const toggleForm = () => {
-  emit('update:isRegister', !props.isRegister)
+  const toRegister = !props.isRegister  // 计算切换后的目标状态
+  emit('update:isRegister', toRegister)
   loginMethod.value = 'password'
-  showCaptcha.value = false
   resetErrors()
+  if (toRegister) {
+    // 切到注册页：隐藏图形验证码
+    showCaptcha.value = false
+  } else {
+    // 切回登录页：重新刷新图形验证码
+    refreshCaptcha()
+  }
 }
 
 const validateRegisterForm = () => {
@@ -445,8 +452,12 @@ const resetErrors = () => {
     register: { account: '', password: '', confirmPassword: '', code: '' }
   }
 }
-onMounted(async () => {
-  refreshCaptcha()
+// 弹窗打开时或切换到登录表单时刷新验证码
+watch(() => props.visible, (val) => {
+  if (val) refreshCaptcha()
+})
+watch(() => props.isRegister, (val) => {
+  if (props.visible && !val) refreshCaptcha()
 })
 
 onBeforeUnmount(() => {

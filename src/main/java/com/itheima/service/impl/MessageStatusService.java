@@ -151,6 +151,7 @@ public class MessageStatusService {
 
             // 2. 更新缓存
             cacheService.resetUnreadCount(userId, friendId);
+            cacheService.evictFriendsCache(userId);
             cacheService.evictRecentChatsCache(userId);
             cacheService.evictUserInfoCache(userId);
 

@@ -50,6 +50,18 @@ public interface ChatGroupMapper {
     ChatGroup selectByGroupId(@Param("groupId") String groupId);
 
     /**
+     * 根据群ID查询群信息（包含已解散的群）
+     * <p>
+     * 不区分是否解散，用于需要检查解散状态的场景（如发送消息时校验群是否已解散）。
+     * </p>
+     *
+     * @param groupId 群ID（16位字符串）
+     * @return 群实体，不存在时返回null
+     */
+    @Select("SELECT * FROM chat_group WHERE group_id = #{groupId}")
+    ChatGroup selectByGroupIdAny(@Param("groupId") String groupId);
+
+    /**
      * 根据自增主键ID查询群
      * <p>
      * 不区分是否解散，直接按主键查询。
@@ -202,15 +214,16 @@ public interface ChatGroupMapper {
     int countJoinedGroups(@Param("userId") Integer userId);
 
     /**
-     * 根据群名称精确查找未解散的群
+     * 根据群名称精确查找群（含已解散）
      * <p>
-     * 用于创建/编辑群时校验群名是否重复。
+     * 用于创建/编辑群时校验群名是否重复。已解散的群名称也不可复用，
+     * 避免数据库唯一约束冲突。
      * </p>
      *
      * @param name 群名称
      * @return 群实体，不存在时返回null
      */
-    @Select("SELECT * FROM chat_group WHERE name = #{name} AND is_dissolved = 0 LIMIT 1")
+    @Select("SELECT * FROM chat_group WHERE name = #{name} LIMIT 1")
     ChatGroup selectByName(@Param("name") String name);
 
     /**
@@ -224,4 +237,34 @@ public interface ChatGroupMapper {
      * @return 群列表DTO（含群基本信息+最后消息）
      */
     List<GroupListDTO> selectMyGroups(@Param("userId") Integer userId);
+
+    // ==================== Admin ====================
+
+    /**
+     * 管理员：分页查询所有群组（含已解散）
+     */
+    List<ChatGroup> selectAllGroupsForAdmin(@Param("offset") Integer offset,
+                                           @Param("limit") Integer limit,
+                                           @Param("keyword") String keyword,
+                                           @Param("status") String status,
+                                           @Param("joinPermission") String joinPermission);
+
+    /**
+     * 管理员：统计群组总数
+     */
+    int countAllGroupsForAdmin(@Param("keyword") String keyword,
+                               @Param("status") String status,
+                               @Param("joinPermission") String joinPermission);
+
+    /**
+     * 恢复已解散的群
+     */
+    @Update("UPDATE chat_group SET is_dissolved = 0, update_time = NOW() WHERE group_id = #{groupId}")
+    int restoreGroup(@Param("groupId") String groupId);
+
+    /**
+     * 物理删除群组（永久删除）
+     */
+    @Delete("DELETE FROM chat_group WHERE group_id = #{groupId}")
+    int deleteGroupPermanent(@Param("groupId") String groupId);
 }

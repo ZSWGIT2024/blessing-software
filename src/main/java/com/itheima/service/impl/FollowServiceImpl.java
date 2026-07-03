@@ -3,6 +3,7 @@ package com.itheima.service.impl;
 import com.itheima.common.CacheConstant;
 import com.itheima.common.RelationConstant;
 import com.itheima.dto.FollowStatusDTO;
+import com.itheima.exception.BusinessException;
 import com.itheima.mapper.FollowMapper;
 import com.itheima.mapper.UserMapper;
 import com.itheima.pojo.Follow;
@@ -46,17 +47,17 @@ public class FollowServiceImpl implements FollowService {
         User following = userService.findUserById(followingId);
 
         if (follower == null || following == null) {
-            throw new RuntimeException("用户不存在");
+            throw new BusinessException("用户不存在");
         }
 
         // 不能关注自己
         if (followerId.equals(followingId)) {
-            throw new RuntimeException("不能关注自己");
+            throw new BusinessException("不能关注自己");
         }
 
         // 检查是否已关注
         if (isFollowing(followerId, followingId)) {
-            throw new RuntimeException("已关注该用户");
+            throw new BusinessException("已关注该用户");
         }
 
         // 检查关注数量限制
@@ -65,7 +66,7 @@ public class FollowServiceImpl implements FollowService {
                 RelationConstant.MAX_FOLLOWING_VIP : RelationConstant.MAX_FOLLOWING_NORMAL;
 
         if (followingCount >= maxFollowing) {
-            throw new RuntimeException("关注数量已达上限");
+            throw new BusinessException("关注数量已达上限");
         }
 
         // 创建关注记录
@@ -112,7 +113,7 @@ public class FollowServiceImpl implements FollowService {
     public boolean setSpecialFollow(Integer followerId, Integer followingId) {
         Follow follow = followMapper.selectByBothIds(followerId, followingId);
         if (follow == null) {
-            throw new RuntimeException("未关注该用户");
+            throw new BusinessException("未关注该用户");
         }
 
         follow.setRelationType(RelationConstant.FOLLOW_TYPE_SPECIAL);

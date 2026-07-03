@@ -41,7 +41,7 @@
       </div>
       <div class="form-group">
         <label>最大成员数</label>
-        <input v-model.number="form.maxMembers" type="range" min="50" max="200" step="10">
+        <input v-model.number="form.maxMembers" type="range" min="50" max="500" step="10">
         <span class="range-value">{{ form.maxMembers }}</span>
       </div>
       <div class="dialog-actions">
@@ -124,7 +124,7 @@ const form = reactive({
   avatar: '',
   description: '',
   joinPermission: 'anyone',
-  maxMembers: 200
+  maxMembers: 500
 })
 
 const handleAvatarUpload = (event) => {

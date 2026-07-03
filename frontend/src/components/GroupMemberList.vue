@@ -96,7 +96,7 @@ defineExpose({ showContextMenu })
 </script>
 
 <style scoped>
-.member-list { max-height: 100%; overflow-y: auto; }
+.member-list { flex: 1; overflow-y: auto; min-height: 0; }
 .member-search { padding: 8px; }
 .member-search input {
   width: 100%; padding: 6px 10px; border: 1px solid #ddd; border-radius: 6px;

@@ -65,12 +65,12 @@ public class MediaServiceImpl implements MediaService {
             // 1. 验证用户是否存在
             User user = userMapper.findUserById(dto.getUserId());
             if (user == null) {
-                throw new RuntimeException("用户不存在");
+                throw new BusinessException("用户不存在");
             }
 
             // 2. 检查用户状态和VIP状态
             if (!user.isActive()) {
-                throw new RuntimeException("账号状态异常，无法上传");
+                throw new BusinessException("账号状态异常，无法上传");
             }
 
             // 检查VIP是否过期（如果不是终身VIP）
@@ -87,7 +87,7 @@ public class MediaServiceImpl implements MediaService {
 
             // 3. 验证文件列表
             if (files == null || files.isEmpty()) {
-                throw new RuntimeException("文件不能为空");
+                throw new BusinessException("文件不能为空");
             }
 
             // 4. 检查上传限制（根据VIP类型）
@@ -100,7 +100,7 @@ public class MediaServiceImpl implements MediaService {
 
             // 视频文件只能单独上传
             if (hasVideo && files.size() > 1) {
-                throw new RuntimeException("视频文件只能单独上传，不能批量上传");
+                throw new BusinessException("视频文件只能单独上传，不能批量上传");
             }
 
             // 验证视频是否合法
@@ -111,7 +111,7 @@ public class MediaServiceImpl implements MediaService {
             // 6. 限制批量上传数量（图片最多10个）
             int imageMaxBatchCount = mediaProperties.getImage().getMaxBatchCount();
             if (!hasVideo && files.size() > imageMaxBatchCount) {
-                throw new RuntimeException("一次最多只能上传" + imageMaxBatchCount + "个文件");
+                throw new BusinessException("一次最多只能上传" + imageMaxBatchCount + "个文件");
             }
 
             List<MediaVO> results = new ArrayList<>();
@@ -169,7 +169,7 @@ public class MediaServiceImpl implements MediaService {
                     throw new BusinessException("部分文件上传失败: " + String.join(", ", failedFiles));
                 } else {
                     // 全部失败，抛出异常触发回滚
-                    throw new RuntimeException("所有文件上传失败: " + String.join(", ", failedFiles));
+                    throw new BusinessException("所有文件上传失败: " + String.join(", ", failedFiles));
                 }
             }
 
@@ -185,7 +185,7 @@ public class MediaServiceImpl implements MediaService {
             throw e;
         } catch (Exception e) {
             log.error("批量上传媒体文件失败", e);
-            throw new RuntimeException("上传失败: " + e.getMessage(), e);
+            throw new BusinessException("上传失败，请稍后重试", e);
         }
     }
 
@@ -445,12 +445,12 @@ public class MediaServiceImpl implements MediaService {
         UserMedia media = mediaMapper.selectById(mediaId);
         if (media == null || "hidden".equals(media.getStatus())) {
             mediaCacheService.cacheMediaDetailNull(mediaId); // 防穿透
-            throw new RuntimeException("媒体文件不存在或为通过审核");
+            throw new BusinessException("媒体文件不存在或为通过审核");
         }
 
         // 2. 如果不是公开的，检查权限
         if (!media.getIsPublic() && (userId == null || !userId.equals(media.getUserId()))) {
-            throw new RuntimeException("没有权限查看此文件");
+            throw new BusinessException("没有权限查看此文件");
         }
 
         // 3. 增加查看次数
@@ -487,12 +487,12 @@ public class MediaServiceImpl implements MediaService {
         // 1. 验证权限
         UserMedia media = mediaMapper.selectById(mediaId);
         if (media == null) {
-            throw new RuntimeException("媒体文件不存在");
+            throw new BusinessException("媒体文件不存在");
         }
 
         // 2. 检查是否是文件所有者
         if (!media.getUserId().equals(userId)) {
-            throw new RuntimeException("没有权限删除此文件");
+            throw new BusinessException("没有权限删除此文件");
         }
 
         // 3. 直接删除数据库中的数据
@@ -512,11 +512,11 @@ public class MediaServiceImpl implements MediaService {
         // 1. 验证权限
         UserMedia media = mediaMapper.selectById(mediaId);
         if (media == null || "hidden".equals(media.getStatus())) {
-            throw new RuntimeException("媒体文件不存在或未通过审核");
+            throw new BusinessException("媒体文件不存在或未通过审核");
         }
 
         if (!media.getUserId().equals(updateDTO.getUserId())) {
-            throw new RuntimeException("没有权限修改此文件");
+            throw new BusinessException("没有权限修改此文件");
         }
 
         // 2. 构建更新对象
@@ -540,7 +540,7 @@ public class MediaServiceImpl implements MediaService {
         // 4. 执行更新
         int rows = mediaMapper.update(updateMedia);
         if (rows == 0) {
-            throw new RuntimeException("更新失败");
+            throw new BusinessException("更新失败");
         }
 
         // 5. 获取更新后的数据并返回
@@ -557,12 +557,12 @@ public class MediaServiceImpl implements MediaService {
             // 1. 检查媒体是否存在且未删除
             UserMedia media = mediaMapper.selectById(mediaId);
             if (media == null || "pending".equals(media.getStatus()) || "hidden".equals(media.getStatus())) {
-                throw new RuntimeException("媒体文件暂时无法点赞");
+                throw new BusinessException("媒体文件暂时无法点赞");
             }
 
             // 2. 检查用户是否有权限点赞（如果是私有的，只有所有者能点赞）
             if (!media.getIsPublic() && !media.getUserId().equals(userId)) {
-                throw new RuntimeException("没有权限对此文件进行点赞");
+                throw new BusinessException("没有权限对此文件进行点赞");
             }
 
             // 3. 禁止给自己点赞
@@ -604,7 +604,7 @@ public class MediaServiceImpl implements MediaService {
             return true;
         } catch (Exception e) {
             log.error("点赞操作失败", e);
-            throw new RuntimeException("点赞操作失败: " + e.getMessage());
+            throw new BusinessException("点赞操作失败，请稍后重试");
         }
     }
 
@@ -615,7 +615,7 @@ public class MediaServiceImpl implements MediaService {
         try {
             UserMedia media = mediaMapper.selectById(id);
             if (media == null) {
-                throw new RuntimeException("媒体文件不存在");
+                throw new BusinessException("媒体文件不存在");
             }
             int rows = mediaMapper.updateStatus(id, status);
             log.info("媒体文件id为: {} 状态修改成了: {}", id, status);
@@ -834,7 +834,7 @@ public class MediaServiceImpl implements MediaService {
                 // 打印SQL相关的详细信息
                 log.error("插入SQL参数详情: userId={}, filePath={}, thumbnailPath={}",
                         userMedia.getUserId(), userMedia.getFilePath(), userMedia.getThumbnailPath());
-                throw new RuntimeException("数据库保存失败: " + e.getMessage(), e);
+                throw new BusinessException("数据库保存失败，请稍后重试", e);
             }
 
             MediaVO vo = MediaConverter.toVO(userMedia);
@@ -861,7 +861,7 @@ public class MediaServiceImpl implements MediaService {
     // 辅助方法：验证文件
     private void validateFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new RuntimeException("文件不能为空");
+            throw new BusinessException("文件不能为空");
         }
 
         // 获取媒体类型
@@ -872,12 +872,12 @@ public class MediaServiceImpl implements MediaService {
         if ("image".equals(mediaType)) {
 
             if (file.getSize() > imageMaxSize) {
-                throw new RuntimeException("图片大小不能超过30MB");
+                throw new BusinessException("图片大小不能超过30MB");
             }
         } else {
             // 其他类型使用默认限制
             if (file.getSize() > imageMaxSize) {
-                throw new RuntimeException("文件大小不能超过" + (imageMaxSize / 1024 / 1024) + "MB");
+                throw new BusinessException("文件大小不能超过" + (imageMaxSize / 1024 / 1024) + "MB");
             }
         }
     }
@@ -885,19 +885,19 @@ public class MediaServiceImpl implements MediaService {
     // 视频专用验证
     private void validateVideoFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new RuntimeException("视频文件不能为空");
+            throw new BusinessException("视频文件不能为空");
         }
         // 获取视频大小配置信息
         long videoMaxSize = mediaProperties.getVideo().getMaxSize();
 
         if (file.getSize() > videoMaxSize) {
-            throw new RuntimeException("视频大小不能超过500MB");
+            throw new BusinessException("视频大小不能超过500MB");
         }
 
         // 验证视频类型
         String mediaType = determineMediaType(file.getContentType(), file.getOriginalFilename());
         if (!"video".equals(mediaType)) {
-            throw new RuntimeException("文件不是有效的视频格式");
+            throw new BusinessException("文件不是有效的视频格式");
         }
     }
 
@@ -905,7 +905,7 @@ public class MediaServiceImpl implements MediaService {
 
     private void validateVideoFile(File file) {
         if (file == null || !file.exists()) {
-            throw new RuntimeException("视频文件不存在");
+            throw new BusinessException("视频文件不存在");
         }
         long videoMaxSize = mediaProperties.getVideo().getMaxSize();
 
@@ -913,7 +913,7 @@ public class MediaServiceImpl implements MediaService {
         long fileSize = file.length();
         if (fileSize > videoMaxSize) {
             double sizeInMB = fileSize / (1024.0 * 1024);
-            throw new RuntimeException(String.format("视频大小不能超过500MB，当前大小: %.2f", sizeInMB));
+            throw new BusinessException(String.format("视频大小不能超过500MB，当前大小: %.2f", sizeInMB));
         }
 
         log.debug("视频文件大小验证通过: {} bytes ({} MB)",
@@ -934,7 +934,7 @@ public class MediaServiceImpl implements MediaService {
 
         String mediaType = determineMediaType(contentType, fileName);
         if (!"video".equals(mediaType)) {
-            throw new RuntimeException("文件不是有效的视频格式: " + fileName);
+            throw new BusinessException("文件不是有效的视频格式: " + fileName);
         }
 
         log.debug("视频文件验证通过: {}", fileName);
@@ -952,7 +952,7 @@ public class MediaServiceImpl implements MediaService {
         // 获取文件扩展名
         String ext = getFileExtension(fileName);
         if (ext == null || ext.isEmpty()) {
-            throw new RuntimeException("文件没有扩展名: " + fileName);
+            throw new BusinessException("文件没有扩展名: " + fileName);
         }
 
         String lowerExt = ext.toLowerCase();
@@ -968,7 +968,7 @@ public class MediaServiceImpl implements MediaService {
 
         if (!isSupported) {
             String supportedList = String.join(", ", supportedFormats);
-            throw new RuntimeException(String.format(
+            throw new BusinessException(String.format(
                     "不支持的视频格式: %s。支持的格式: %s", ext, supportedList));
         }
 
@@ -987,7 +987,7 @@ public class MediaServiceImpl implements MediaService {
         // 获取文件扩展名
         String ext = getFileExtension(fileName);
         if (ext == null || ext.isEmpty()) {
-            throw new RuntimeException("文件没有扩展名: " + fileName);
+            throw new BusinessException("文件没有扩展名: " + fileName);
         }
 
         String lowerExt = ext.toLowerCase();
@@ -1003,7 +1003,7 @@ public class MediaServiceImpl implements MediaService {
 
         if (!isSupported) {
             String supportedList = String.join(", ", supportedFormats);
-            throw new RuntimeException(String.format(
+            throw new BusinessException(String.format(
                     "不支持的视频格式: %s。支持的格式: %s", ext, supportedList));
         }
 
@@ -1044,7 +1044,7 @@ public class MediaServiceImpl implements MediaService {
                 int exitCode = process.waitFor();
 
                 if (exitCode != 0) {
-                    throw new RuntimeException("FFmpeg处理失败，退出码: " + exitCode);
+                    throw new BusinessException("FFmpeg处理失败，退出码: " + exitCode);
                 }
 
                 // 解析元数据...
@@ -1108,17 +1108,17 @@ public class MediaServiceImpl implements MediaService {
                     .start();
 
             if (process.waitFor() != 0) {
-                throw new RuntimeException("FFmpeg未正确安装或配置");
+                throw new BusinessException("FFmpeg未正确安装或配置");
             }
 
             // 读取输出验证版本
             String output = readProcessOutput(process);
             if (!output.contains("FFmpeg developers")) {
-                throw new RuntimeException("FFmpeg版本信息异常");
+                throw new BusinessException("FFmpeg版本信息异常");
             }
 
         } catch (Exception e) {
-            throw new RuntimeException("FFmpeg检查失败: " + e.getMessage(), e);
+            throw new BusinessException("FFmpeg检查失败，请稍后重试", e);
         }
     }
 
@@ -1245,7 +1245,7 @@ public class MediaServiceImpl implements MediaService {
         Matcher matcher = pattern.matcher(resolutionLine);
 
         if (!matcher.find()) {
-            throw new RuntimeException("无法从FFmpeg输出中提取分辨率: " + resolutionLine);
+            throw new BusinessException("无法从FFmpeg输出中提取分辨率: " + resolutionLine);
         }
 
         String[] dimensions = matcher.group().split("x");

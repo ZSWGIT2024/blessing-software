@@ -76,13 +76,9 @@ public class UserPointsController {
         Map<String, Object> claims = ThreadLocalUtil.get();
         Integer userId = (Integer) claims.get("id");
 
-        try {
-            Map<String, Object> result = userPointsService.earnPoints(userId, amount,
-                    businessType, businessId, description);
-            return Result.success(result);
-        } catch (Exception e) {
-            return Result.error(e.getMessage());
-        }
+        Map<String, Object> result = userPointsService.earnPoints(userId, amount,
+                businessType, businessId, description);
+        return Result.success(result);
     }
 
     /**
@@ -102,16 +98,10 @@ public class UserPointsController {
         Map<String, Object> claims = ThreadLocalUtil.get();
         Integer userId = (Integer) claims.get("id");
 
-        try {
-            Map<String, Object> result = userPointsService.spendPoints(userId, amount,
-                    businessType, businessId, description, mediaId, mediaSource, mediaType,
-                    ownerId, mediaTitle);
-            return Result.success(result);
-        } catch (RuntimeException e) {
-            return Result.error(e.getMessage());
-        } catch (Exception e) {
-            return Result.error("电力消费失败: " + e.getMessage());
-        }
+        Map<String, Object> result = userPointsService.spendPoints(userId, amount,
+                businessType, businessId, description, mediaId, mediaSource, mediaType,
+                ownerId, mediaTitle);
+        return Result.success(result);
     }
 
     /**
@@ -274,12 +264,8 @@ public class UserPointsController {
             @RequestBody(required = false) Map<String, Object> extraData) {
         Map<String, Object> claims = ThreadLocalUtil.get();
         Integer userId = (Integer) claims.get("id");
-        try {
-            return Result.success(userPointsService.spendPointsWithExtra(userId, amount,
-                    businessType, businessId, description, extraData));
-        } catch (RuntimeException e) {
-            return Result.error(e.getMessage());
-        }
+        return Result.success(userPointsService.spendPointsWithExtra(userId, amount,
+                businessType, businessId, description, extraData));
     }
 
 }

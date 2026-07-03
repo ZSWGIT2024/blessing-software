@@ -159,4 +159,10 @@ public interface ChatGroupMessageMapper {
                        @Param("isDeleted") Boolean isDeleted,
                        @Param("startDate") String startDate,
                        @Param("endDate") String endDate);
+
+    /**
+     * 删除群的所有消息记录（管理员永久删除群时使用）
+     */
+    @Delete("DELETE FROM chat_group_message WHERE group_id = #{groupId}")
+    int deleteByGroupId(@Param("groupId") String groupId);
 }

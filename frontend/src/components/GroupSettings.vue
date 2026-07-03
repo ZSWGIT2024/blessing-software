@@ -10,7 +10,7 @@
         <div class="form-group">
           <label>群名称</label>
           <div class="name-input-wrapper">
-            <input v-model="form.name" @input="onGroupNameInput" :disabled="!canEdit"
+            <input v-model="form.name" @input="onGroupNameInput" :disabled="!canEdit" min="2" max="20" placeholder="请输入群名称, 2-20个字符"
               :class="{ 'input-valid': nameStatus === 'valid', 'input-invalid': nameStatus === 'invalid' }" />
             <span v-if="nameStatus === 'checking'" class="status-hint checking">⏳ 检查中...</span>
             <span v-if="nameStatus === 'valid'" class="status-hint valid">✅ {{ nameMessage }}</span>
@@ -35,7 +35,7 @@
         </div>
         <div class="form-group">
           <label>最大成员数</label>
-          <input type="number" v-model="form.maxMembers" :disabled="!canEdit" min="1" max="200">
+          <input type="number" v-model="form.maxMembers" placeholder="最大成员数为500人" :disabled="!canEdit" min="1" max="500">
         </div>
         <div class="form-group">
           <label>加入方式</label>
@@ -151,6 +151,11 @@ const onGroupNameInput = () => {
   if (name.length < 2) {
     nameStatus.value = 'invalid'
     nameMessage.value = '群名称不能少于2个字符'
+    return
+  }
+  if (name.length > 20) {
+    nameStatus.value = 'invalid'
+    nameMessage.value = '群名称不能超过20个字符'
     return
   }
   // Unchanged from original

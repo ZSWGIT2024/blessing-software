@@ -91,17 +91,10 @@ public class SystemMessageController {
     // ==================== User Endpoints ====================
 
     /**
-     * 获取当前活跃的系统消息（用户端）
-     * <p>
-     * 返回当前登录用户可见的所有活跃系统消息。
-     * </p>
-     *
-     * @return 包含活跃系统消息列表的 Result 对象
+     * 获取全局活跃系统消息（无需登录，仅返回 targetType = 'all' 的公共消息）
      */
     @GetMapping("/system-message/active")
     public Result<List<SystemMessageDTO>> getActiveMessages() {
-        Map<String, Object> claims = ThreadLocalUtil.get();
-        Integer userId = (Integer) claims.get("id");
-        return systemMessageService.getActiveMessages(userId);
+        return systemMessageService.getActiveMessages();
     }
 }

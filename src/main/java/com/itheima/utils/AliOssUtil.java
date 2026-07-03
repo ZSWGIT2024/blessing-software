@@ -3,6 +3,7 @@ package com.itheima.utils;
 import com.aliyun.oss.*;
 import com.aliyun.oss.model.*;
 import com.itheima.config.OssProperties;
+import com.itheima.exception.BusinessException;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -135,10 +136,10 @@ public class AliOssUtil {
 
         } catch (OSSException oe) {
             log.error("OSS错误: {} (请求ID: {})", oe.getErrorMessage(), oe.getRequestId());
-            throw new RuntimeException("OSS上传失败: " + oe.getErrorMessage());
+            throw new BusinessException("OSS上传失败，请稍后重试");
         } catch (Exception e) {
             log.error("上传异常", e);
-            throw new RuntimeException("上传失败: " + e.getMessage());
+            throw new BusinessException("上传失败，请稍后重试");
         } finally {
         }
     }
@@ -170,10 +171,10 @@ public class AliOssUtil {
 
         } catch (OSSException oe) {
             log.error("OSS错误: {} (请求ID: {})", oe.getErrorMessage(), oe.getRequestId());
-            throw new RuntimeException("OSS上传失败: " + oe.getErrorMessage());
+            throw new BusinessException("OSS上传失败，请稍后重试");
         } catch (Exception e) {
             log.error("上传异常", e);
-            throw new RuntimeException("上传失败: " + e.getMessage());
+            throw new BusinessException("上传失败，请稍后重试");
         }
     }
 
@@ -298,7 +299,7 @@ public class AliOssUtil {
 
         } catch (Exception e) {
             log.error("分片上传失败", e);
-            throw new RuntimeException("文件上传失败: " + e.getMessage(), e);
+            throw new BusinessException("文件上传失败，请稍后重试", e);
         } finally {
             if (ossClient != null) {
                 /** 共享客户端，不关闭 */
@@ -435,7 +436,7 @@ public class AliOssUtil {
 
         } catch (Throwable e) {
             log.error("断点续传上传失败: {}", objectName, e);
-            throw new RuntimeException("上传失败: " + e.getMessage(), e);
+            throw new BusinessException("上传失败，请稍后重试", e);
         } finally {
             /** 共享客户端，不关闭 */
         }

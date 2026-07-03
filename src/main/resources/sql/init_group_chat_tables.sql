@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS `chat_group` (
     `avatar`          VARCHAR(500)  DEFAULT NULL               COMMENT '群聊头像URL',
     `description`     VARCHAR(500)  DEFAULT ''                 COMMENT '群聊简介/描述',
     `owner_id`        INT           NOT NULL                   COMMENT '群主用户ID',
-    `max_members`     INT           NOT NULL DEFAULT 200       COMMENT '群聊最大成员数上限',
+    `max_members`     INT           NOT NULL DEFAULT 500       COMMENT '群聊最大成员数上限',
     `current_members` INT           NOT NULL DEFAULT 0         COMMENT '当前成员数',
     `join_permission` VARCHAR(32)   NOT NULL DEFAULT 'approval' COMMENT '加入权限：public-自由加入, approval-需审批, invite_only-仅邀请',
     `is_muted_all`    TINYINT(1)    NOT NULL DEFAULT 0        COMMENT '是否全员禁言：0-否, 1-是',

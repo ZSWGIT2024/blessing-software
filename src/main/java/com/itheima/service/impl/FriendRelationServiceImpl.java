@@ -1,6 +1,7 @@
 package com.itheima.service.impl;
 
 import com.itheima.common.CacheConstant;
+import com.itheima.exception.BusinessException;
 import com.itheima.mapper.FriendRelationMapper;
 import com.itheima.mapper.UserMapper;
 import com.itheima.pojo.FriendRelation;
@@ -64,7 +65,7 @@ public class FriendRelationServiceImpl implements FriendRelationService {
     public boolean toggleStarFriend(Integer userId, Integer friendId, Boolean starred) {
         FriendRelation relation = friendRelationMapper.selectFriendDetail(userId, friendId);
         if (relation == null) {
-            throw new RuntimeException("好友不存在");
+            throw new BusinessException("好友不存在");
         }
 
         relation.setIsStarred(starred);
@@ -77,7 +78,7 @@ public class FriendRelationServiceImpl implements FriendRelationService {
     public boolean toggleBlockFriend(Integer userId, Integer friendId, Boolean blocked) {
         FriendRelation relation = friendRelationMapper.selectFriendDetail(userId, friendId);
         if (relation == null) {
-            throw new RuntimeException("好友不存在");
+            throw new BusinessException("好友不存在");
         }
 
         relation.setIsBlocked(blocked);

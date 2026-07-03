@@ -260,7 +260,7 @@
             </div>
 
             <!-- 表情包列表 -->
-            <div class="packs-list">
+            <div v-if="!selectedPack" class="packs-list">
               <div v-if="loading.packs" class="loading-state">
                 <span class="spinner"></span> 加载中...
               </div>
@@ -1183,6 +1183,11 @@ watch(() => props.targetElement, () => {
   margin-top: 16px;
   border-top: 1px solid #ffecef;
   padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .pack-detail-header {
@@ -1190,6 +1195,7 @@ watch(() => props.targetElement, () => {
   align-items: center;
   gap: 12px;
   margin-bottom: 12px;
+  flex-shrink: 0;
 }
 
 .back-btn {
@@ -1202,13 +1208,19 @@ watch(() => props.targetElement, () => {
   color: #ff69b4;
 }
 
+.pack-items {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .pack-items-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
-  max-height: 300px;
   overflow-y: auto;
   padding: 8px;
+  max-height: 100%;
 }
 
 /* 底部预览 */

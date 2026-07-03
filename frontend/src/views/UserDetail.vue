@@ -95,7 +95,7 @@
         <div class="user-details" v-if="!privacyBlocked">
           <div class="detail-item" v-if="userData.birthday">
             <span class="label">出生日期:</span>
-            <span class="value">{{ formatDate(userData.birthday) }}</span>
+            <span class="value">{{ formatDate(userData.birthday).substring(5, 10) }}</span>
           </div>
           <div class="detail-item" v-if="userData.hobbies">
             <span class="label">兴趣爱好:</span>

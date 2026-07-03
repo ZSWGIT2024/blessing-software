@@ -13,6 +13,10 @@ spring:
       max-file-size: 500MB     # 单个文件最大500MB（视频限制）
       max-request-size: 500MB  # 整个请求最大500MB
 
+server:
+  tomcat:
+    max-http-form-post-size: 500MB  # Tomcat Connector 层面限制，默认仅2MB，必须与 multipart 同步配置
+
   # 定时任务配置（通用）
   task:
     scheduling:

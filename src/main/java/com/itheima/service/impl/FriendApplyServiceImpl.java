@@ -2,6 +2,7 @@ package com.itheima.service.impl;
 
 import com.itheima.common.CacheConstant;
 import com.itheima.common.RelationConstant;
+import com.itheima.exception.BusinessException;
 import com.itheima.mapper.FriendApplyMapper;
 import com.itheima.mapper.FriendRelationMapper;
 import com.itheima.mapper.UserMapper;
@@ -50,27 +51,27 @@ public class FriendApplyServiceImpl implements FriendApplyService {
         User applicant = userMapper.findUserById(applicantId);
         User receiver = userMapper.findUserById(receiverId);
         if (applicant == null || receiver == null) {
-            throw new RuntimeException("用户不存在");
+            throw new BusinessException("用户不存在");
         }
 
         // 不能添加自己为好友
         if (applicantId.equals(receiverId)) {
-            throw new RuntimeException("不能添加自己为好友");
+            throw new BusinessException("不能添加自己为好友");
         }
 
         // 检查是否已经是好友
         if (friendRelationMapper.isFriend(applicantId, receiverId) > 0) {
-            throw new RuntimeException("已经是好友了");
+            throw new BusinessException("已经是好友了");
         }
 
         // 检查是否有待处理的申请
         if (friendApplyMapper.existsPendingApply(applicantId, receiverId) > 0) {
-            throw new RuntimeException("已发送过好友申请，请等待对方处理");
+            throw new BusinessException("已发送过好友申请，请等待对方处理");
         }
 
         // 检查对方是否已发送申请
         if (friendApplyMapper.existsPendingApply(receiverId, applicantId) > 0) {
-            throw new RuntimeException("对方已向您发送好友申请，请先处理");
+            throw new BusinessException("对方已向您发送好友申请，请先处理");
         }
 
         // 检查好友数量限制
@@ -80,13 +81,13 @@ public class FriendApplyServiceImpl implements FriendApplyService {
                 RelationConstant.MAX_FRIENDS_VIP : RelationConstant.MAX_FRIENDS_NORMAL;
 
         if (friendCount >= maxFriends) {
-            throw new RuntimeException("您的好友数量已达上限");
+            throw new BusinessException("您的好友数量已达上限");
         }
 
         // 检查对方好友数量限制
         int receiverFriendCount = friendRelationMapper.countFriends(receiverId, null, null);
         if (receiverFriendCount >= maxFriends) {
-            throw new RuntimeException("对方好友数量已达上限");
+            throw new BusinessException("对方好友数量已达上限");
         }
 
         // 敏感词过滤（申请留言）
@@ -124,17 +125,17 @@ public class FriendApplyServiceImpl implements FriendApplyService {
         FriendApply apply = friendApplyMapper.selectById(applyId);
 
         if (apply == null) {
-            throw new RuntimeException("申请不存在");
+            throw new BusinessException("申请不存在");
         }
 
         // 检查权限
         if (!apply.getReceiverId().equals(receiverId)) {
-            throw new RuntimeException("无权处理此申请");
+            throw new BusinessException("无权处理此申请");
         }
 
         // 检查状态
         if (!RelationConstant.APPLY_STATUS_PENDING.equals(apply.getStatus())) {
-            throw new RuntimeException("申请已处理");
+            throw new BusinessException("申请已处理");
         }
 
         String newStatus = accept ?

@@ -8,7 +8,7 @@
       <template v-for="(msg, idx) in displayMessages" :key="msg.messageId || idx">
         <div class="message" :class="{ 'my-msg': msg.senderId === currentUserId }"
           @contextmenu.prevent="onMsgContextMenu(msg, $event)">
-          <div class="message-avatar" @click.stop="msg.senderId !== currentUserId && showUserDetail(msg.senderId)">
+          <div class="message-avatar" @click.stop="handleAvatarClick(msg.senderId)">
             <div class="avatar-frame-wrapper">
                <img :src="msg.senderAvatar || '/default-avatar.png'" :alt="msg.senderName" style="cursor: pointer" class="avatar-image">
               <img v-if="msg.senderAvatarFrame" :src="msg.senderAvatarFrame" class="avatar-frame-overlay">
@@ -243,6 +243,11 @@ const selectedUserId = ref(null)
 const onlineCount = ref(0)
 const onOnlineCount = (data) => { onlineCount.value = data.count || 0 }
 
+const handleAvatarClick = (senderId) => {
+  if (!senderId || senderId === currentUserId.value) return
+  showUserDetail(senderId)
+}
+
 const showUserDetail = (userId) => {
   if (!userId) return
   selectedUserId.value = userId
@@ -271,7 +276,7 @@ const displayMessages = computed(() => {
     const m = { ...msg }
     if (m.extraData && typeof m.extraData === 'object') {
       Object.assign(m, {
-        fileUrl: m.extraData.fileUrl || m.fileUrl,
+        fileUrl: m.extraData.fileUrl || m.extraData.imageUrl || m.extraData.url || m.fileUrl,
         fileName: m.extraData.fileName || m.fileName,
         fileSize: m.extraData.fileSize || m.fileSize,
         quotedMessage: m.extraData.quotedMessage || m.quotedMessage,
@@ -292,6 +297,9 @@ const canWithdraw = (m) => { if (!m?.createTime) return false; return Date.now()
 // ============ Send Text ============
 const send = async () => {
   if (!inputText.value.trim() || sending.value) return
+  // 检查全局封禁/禁言状态
+  if (userInfoStore.isBanned) { ElMessage.error('您的账号已被封禁，无法发送消息'); return }
+  if (userInfoStore.isMuted) { ElMessage.error('您已被禁言，无法发送消息'); return }
   const cid = currentUserId.value
   const msgId = cid + '_world_' + Date.now()
 
@@ -338,13 +346,15 @@ const send = async () => {
         if (idx !== -1) msgs[idx].messageId = res.data.messageId
       }
       // 广播给其他在线用户（消息已通过 REST 持久化，仅广播不入库）
-      websocketService.sendWorldMessage({
+      if (!websocketService.sendWorldMessage({
         content: data.content,
         contentType: data.contentType,
         messageId: msgId,
         extraData: data.extraData,
         _broadcastOnly: true
-      })
+      })) {
+        console.warn('WS广播失败，消息已持久化到DB但实时推送未送达')
+      }
     } else {
       // 敏感词或其他错误：移除乐观消息，避免显示违规内容
       userInfoStore.worldMessages = userInfoStore.worldMessages.filter(m => m.messageId !== msgId)
@@ -378,11 +388,11 @@ const sendEmojiPack = async (packItem) => {
     if (idx !== -1) userInfoStore.worldMessages[idx].status = res.code === 0 ? 'sent' : 'failed'
     if (res.code === 0) {
       // 广播给其他在线用户
-      websocketService.sendWorldMessage({
+      if (!websocketService.sendWorldMessage({
         content: '[表情包]', contentType: 'image', messageId: msgId,
         extraData: { type: 'emoji_pack', imageUrl: packItem.imageUrl, packItemId: packItem.id },
         _broadcastOnly: true
-      })
+      })) console.warn('WS表情包广播失败')
     }
   } catch (e) {
     const idx = userInfoStore.worldMessages.findIndex(m => m.messageId === msgId)
@@ -411,11 +421,11 @@ const sendFavoriteImage = async (fav) => {
     if (idx !== -1) userInfoStore.worldMessages[idx].status = res.code === 0 ? 'sent' : 'failed'
     if (res.code === 0) {
       // 广播给其他在线用户
-      websocketService.sendWorldMessage({
+      if (!websocketService.sendWorldMessage({
         content, contentType: fav.type || 'image', messageId: msgId,
         extraData: { type: 'favorite', favId: fav.id, url: fav.url, thumbnail: fav.thumbnail },
         _broadcastOnly: true
-      })
+      })) console.warn('WS收藏广播失败')
     }
   } catch (e) {
     const idx = userInfoStore.worldMessages.findIndex(m => m.messageId === msgId)
@@ -475,12 +485,12 @@ const upload = async (file, fileType) => {
       setTimeout(() => { uploadingFiles.value = uploadingFiles.value.filter(f => f.id !== upId) }, 2000)
 
       // 广播给其他在线用户（消息已通过 REST 持久化，仅广播不入库）
-      websocketService.sendWorldMessage({
+      if (!websocketService.sendWorldMessage({
         content: ct === 'image' ? '[图片]' : ct === 'video' ? '[视频]' : '[文件]',
         contentType: ct, messageId: msgId,
         extraData: { type: 'file', fileUrl: fd2.fileUrl, fileName: fd2.fileName, fileSize: fd2.fileSize, fileType: ct },
         _broadcastOnly: true
-      })
+      })) console.warn('WS文件广播失败')
     } else {
       throw new Error(res.msg || '上传失败')
     }
@@ -516,19 +526,25 @@ const copyMsg = () => { navigator.clipboard?.writeText(ctxMenuTarget.value?.cont
 const quoteMsg = () => { quotedMessage.value = { ...ctxMenuTarget.value }; ctxMenuVisible.value = false }
 const withdrawMsg = async () => {
   if (!ctxMenuTarget.value) return
+  const msgId = ctxMenuTarget.value.messageId
   try {
-    await worldChatApi.withdrawWorldMessage({ messageId: ctxMenuTarget.value.messageId })
-    const idx = userInfoStore.worldMessages.findIndex(m => m.messageId === ctxMenuTarget.value.messageId)
+    await worldChatApi.withdrawWorldMessage({ messageId: msgId })
+    const idx = userInfoStore.worldMessages.findIndex(m => m.messageId === msgId)
     if (idx !== -1) { userInfoStore.worldMessages[idx].status = 'withdrawn'; userInfoStore.worldMessages[idx].content = '【消息已撤回】' }
+    // 通知其他在线用户更新消息状态
+    websocketService.sendWorldMessage({ messageId: msgId, content: '【消息已撤回】', contentType: 'text', status: 'withdrawn', _broadcastOnly: true })
     ElMessage.success('已撤回')
   } catch (e) { ElMessage.error('撤回失败') }
   ctxMenuVisible.value = false
 }
 const deleteMsg = async () => {
   if (!ctxMenuTarget.value) return
+  const msgId = ctxMenuTarget.value.messageId
   try {
-    await worldChatApi.deleteWorldMessage(ctxMenuTarget.value.messageId)
-    userInfoStore.worldMessages = userInfoStore.worldMessages.filter(m => m.messageId !== ctxMenuTarget.value.messageId)
+    await worldChatApi.deleteWorldMessage(msgId)
+    userInfoStore.worldMessages = userInfoStore.worldMessages.filter(m => m.messageId !== msgId)
+    // 通知其他在线用户删除此消息
+    websocketService.sendWorldMessage({ messageId: msgId, content: '', contentType: 'text', status: 'deleted', _broadcastOnly: true })
     ElMessage.success('已删除')
   } catch (e) { ElMessage.error('删除失败') }
   ctxMenuVisible.value = false
@@ -573,19 +589,31 @@ watch(showFavoritePicker, (val) => {
   else document.removeEventListener('click', closeFav)
 })
 
+// 文档点击关闭右键菜单/常用语下拉（命名函数便于 onUnmounted 清理）
+const onDocumentClick = () => { ctxMenuVisible.value = false; showCommonPhrases.value = false }
+
 onMounted(async () => {
-  // 加载历史消息（最新50条）
-  try {
-    const res = await worldChatApi.getWorldMessages({ pageSize: 50 })
-    if (res.code === 0 && res.data) {
-      // 服务端返回 DESC，反转为 ASC 顺序（旧→新），与 WebSocket 新消息方向一致
-      const history = res.data.reverse()
-      userInfoStore.worldMessages = [...history, ...userInfoStore.worldMessages]
-      await nextTick(); scrollToBottom()
-    }
-  } catch (_) {}
+  // 仅首次加载历史消息（防止切 tab 重建组件时重复前置插入导致消息重复）
+  if (!userInfoStore.worldHistoryLoaded) {
+    userInfoStore.worldHistoryLoaded = true
+    try {
+      const res = await worldChatApi.getWorldMessages({ pageSize: 50 })
+      if (res.code === 0 && res.data) {
+        // 服务端返回 DESC，反转为 ASC 顺序（旧→新），与 WebSocket 新消息方向一致
+        const history = res.data.reverse()
+        // 以 DB 数据为准完全替换，避免旧内存中的已删除/已撤回消息残留
+        userInfoStore.worldMessages = [...history]
+        // 限制最大消息数防止内存无限增长
+        if (userInfoStore.worldMessages.length > 200) {
+          userInfoStore.worldMessages = userInfoStore.worldMessages.slice(-200)
+        }
+        await nextTick(); scrollToBottom()
+      }
+    } catch (_) {}
+  }
   scrollToBottom()
-  document.addEventListener('click', () => { ctxMenuVisible.value = false; showCommonPhrases.value = false })
+  // 使用命名函数确保 onUnmounted 时能正确移除
+  document.addEventListener('click', onDocumentClick)
 
   // 监听在线人数变化
   websocketService.on('onlineCount', onOnlineCount)
@@ -599,6 +627,10 @@ onMounted(async () => {
 
 onUnmounted(() => {
   websocketService.off('onlineCount', onOnlineCount)
+  document.removeEventListener('click', onDocumentClick)
+  // 离开页面时重置状态，下次进入强制从 DB 重新加载最新消息
+  // 不清空 worldMessages，避免丢失卸载期间到达的 WebSocket 消息
+  userInfoStore.worldHistoryLoaded = false
 })
 
 // WebSocket 连接成功后自动刷新在线人数

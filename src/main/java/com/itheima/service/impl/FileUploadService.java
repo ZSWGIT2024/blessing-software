@@ -114,7 +114,7 @@ public class FileUploadService {
 
         } catch (Exception e) {
             log.error("聊天文件上传失败", e);
-            return Result.error("文件上传失败: " + e.getMessage());
+            return Result.error("文件上传失败，请稍后重试");
         }
     }
 
@@ -286,7 +286,7 @@ public class FileUploadService {
 
         } catch (Exception e) {
             log.error("群组文件上传失败", e);
-            return Result.error("文件上传失败: " + e.getMessage());
+            return Result.error("文件上传失败，请稍后重试");
         }
     }
 
