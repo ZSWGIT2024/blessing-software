@@ -1,6 +1,7 @@
 package com.itheima.service.impl;
 
 import com.itheima.common.UserConstant;
+import com.itheima.exception.BusinessException;
 import com.itheima.mapper.UserDailyUploadMapper;
 import com.itheima.mapper.UserMapper;
 import com.itheima.pojo.User;
@@ -37,11 +38,11 @@ public class DailyUploadServiceImpl implements DailyUploadService {
         // 1. 获取用户信息
         User user = userMapper.findUserById(userId);
         if (user == null) {
-            throw new RuntimeException("用户不存在");
+            throw new BusinessException("用户不存在");
         }
 
         if (!user.isActive()) {
-            throw new RuntimeException("账号状态异常，无法上传");
+            throw new BusinessException("账号状态异常，无法上传");
         }
 
         // 2. 获取用户每日上传限制（根据VIP类型）
@@ -80,7 +81,7 @@ public class DailyUploadServiceImpl implements DailyUploadService {
             if (!UserConstant.VIP_TYPE_NONE.equals(user.getVipType())) {
                 errorMsg += "（当前为" + getVipTypeName(user.getVipType()) + "）";
             }
-            throw new RuntimeException(errorMsg);
+            throw new BusinessException(errorMsg);
         }
 
         // 7. 检查加上当前文件是否会超过限制
@@ -95,7 +96,7 @@ public class DailyUploadServiceImpl implements DailyUploadService {
                 errorMsg += "（当前为" + getVipTypeName(user.getVipType()) + "，每日限" + dailyLimit + "张）";
             }
 
-            throw new RuntimeException(errorMsg);
+            throw new BusinessException(errorMsg);
         }
 
         log.info("用户 {} 上传检查通过：今日已上传 {} 张，限制 {} 张，本次上传 {} 张",

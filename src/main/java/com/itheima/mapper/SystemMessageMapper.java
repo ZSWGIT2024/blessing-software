@@ -50,33 +50,13 @@ public interface SystemMessageMapper {
     SystemMessage selectByMessageId(@Param("messageId") String messageId);
 
     /**
-     * 查询当前用户可见的活跃系统消息
-     * <p>
-     * 查询条件：
-     * <ul>
-     *   <li>消息激活中（is_active = 1）</li>
-     *   <li>未过期（expire_time IS NULL 或 大于当前时间）</li>
-     *   <li>目标范围匹配：
-     *     <ul>
-     *       <li>target_type = 'all'（全站）</li>
-     *       <li>target_type = 'user' AND target_id = 当前用户ID</li>
-     *       <li>target_type = 'group' AND 该用户在该群中</li>
-     *     </ul>
-     *   </li>
-     * </ul>
-     * 结果按创建时间倒序排列。
-     * </p>
-     *
-     * @param userId 用户ID（以字符串形式传入）
-     * @return 符合条件的系统消息列表
+     * 查询全局活跃系统消息（仅 target_type = 'all'）
      */
     @Select("SELECT * FROM system_message WHERE is_active = 1 AND " +
             "(expire_time IS NULL OR expire_time > NOW()) " +
-            "AND (target_type = 'all' OR (target_type = 'user' AND target_id = #{userId}) " +
-            "OR (target_type = 'group' AND target_id IN " +
-            "(SELECT group_id FROM chat_group_member WHERE user_id = #{userId} AND leave_time IS NULL))) " +
+            "AND target_type = 'all' " +
             "ORDER BY create_time DESC")
-    List<SystemMessage> selectActiveForUser(@Param("userId") String userId);
+    List<SystemMessage> selectActiveGlobal();
 
     /**
      * 查询全部系统消息（管理后台用）

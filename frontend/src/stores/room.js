@@ -18,6 +18,7 @@ function normalizeMessage(msg) {
     if (m.extraData.fileType) m.fileType = m.extraData.fileType
     if (m.extraData.thumbnailUrl) m.thumbnailUrl = m.extraData.thumbnailUrl
     if (m.extraData.imageUrl && !m.fileUrl) m.fileUrl = m.extraData.imageUrl
+    if (m.extraData.url && !m.fileUrl) m.fileUrl = m.extraData.url
     if (m.extraData.quotedMessage) m.quotedMessage = m.extraData.quotedMessage
     if (m.extraData.ShareMsg || m.extraData.shareMsg) m.shareMsg = m.extraData.ShareMsg || m.extraData.shareMsg
     if (m.extraData.ShareUrl || m.extraData.shareUrl) m.shareUrl = m.extraData.ShareUrl || m.extraData.shareUrl
@@ -42,7 +43,14 @@ export const useRoomStore = defineStore('room', () => {
 
   const currentMessages = computed(() => {
     if (!currentGroupId.value) return []
-    return (groupMessages.value[currentGroupId.value] || []).map(m => normalizeMessage(m))
+    const msgs = (groupMessages.value[currentGroupId.value] || []).map(m => normalizeMessage(m))
+    // 按时间排序确保消息顺序正确
+    msgs.sort((a, b) => {
+      const ta = a.createTime ? new Date(a.createTime).getTime() : 0
+      const tb = b.createTime ? new Date(b.createTime).getTime() : 0
+      return ta - tb
+    })
+    return msgs
   })
 
   const currentMembers = computed(() => {
@@ -120,7 +128,7 @@ export const useRoomStore = defineStore('room', () => {
     // 优先使用 ES 搜索
     try {
       const esRes = await searchGroupByEs({ keyword, pageNum: 1, pageSize: 50 })
-      if (esRes.code === 0 && esRes.data?.hits) {
+      if (esRes.code === 0 && esRes.data?.hits?.length > 0) {
         return esRes.data.hits.map(hit => {
           const item = hit.content || hit
           return {
@@ -150,8 +158,9 @@ export const useRoomStore = defineStore('room', () => {
   const setCurrentGroup = async (groupId) => {
     currentGroupId.value = groupId
     if (groupId) {
+      // 打开群聊时立即清零未读
+      unreadCounts.value[groupId] = 0
       const info = await fetchGroupInfo(groupId)
-      // Always fetch members, but history only for members
       await fetchGroupMembers(groupId).catch(() => {})
       if (info && info.myRole && info.myRole !== 'guest') {
         await fetchGroupHistory(groupId).catch(() => {})
@@ -304,6 +313,7 @@ export const useRoomStore = defineStore('room', () => {
     if (currentGroupId.value !== norm.groupId) {
       unreadCounts.value[norm.groupId] = (unreadCounts.value[norm.groupId] || 0) + 1
     } else {
+      unreadCounts.value[norm.groupId] = 0
       websocketService.sendGroupReadReceipt(norm.groupId, norm.messageId)
     }
   }

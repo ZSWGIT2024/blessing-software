@@ -1,21 +1,18 @@
 <template>
-  <div class="chat-window" :class="{ 'chat-collapsed': isCollapsed }">
+  <div class="chat-window">
     <div class="chat-header">
       <div class="chat-tabs">
         <button v-for="tab in tabs" :key="tab.id" :class="{ active: activeTab === tab.id }" @click="activeTab = tab.id">
           {{ tab.name }}
         </button>
       </div>
-      <!-- 如果用户未登录，则不显示主题设置按钮和展开/隐藏按钮 -->
       <div class="header-actions">
         <button class="theme-toggle-btn" @click="showThemePanel = !showThemePanel" title="主题设置">&#x1F3A8;</button>
-        <button v-if="isAuthenticated" class="toggle-chat" @click="toggleCollapse" :title="isCollapsed ? '展开聊天框' : '隐藏聊天框'">
-          {{ isCollapsed ? '&#x1F53C;' : '&#x1F53D;' }}
-        </button>
+        <button class="chat-close-btn" @click="emit('close')" title="关闭聊天框">&#x274C;</button>
       </div>
     </div>
 
-    <div class="chat-content" v-if="!isCollapsed">
+    <div class="chat-content">
       <SystemMessages v-if="activeTab === 'system'" :background-image="bgImage" :background-opacity="bgOpacity" />
       <WorldChat v-if="activeTab === 'world'" ref="worldChatRef" :background-image="bgImage" :background-opacity="bgOpacity" />
       <GroupChat v-if="activeTab === 'group'" :background-image="bgImage" :background-opacity="bgOpacity" />
@@ -94,7 +91,8 @@ import WorldChat from '@/components/WorldChat.vue'
 import GroupChat from '@/components/GroupChat.vue'
 import FavoriteManager from '@/components/FavoriteManager.vue'
 
-const isCollapsed = ref(true)
+const emit = defineEmits(['close'])
+
 const activeTab = ref('world')
 const showMenu = ref(false)
 const selectedUser = ref(null)
@@ -104,7 +102,6 @@ const showUserProfile = ref(false)
 const showPrivateMessage = ref(false)
 const profileUser = ref(null)
 const messageTarget = ref(null)
-const isAuthenticated = ref(localStorage.getItem('isAuthenticated') === 'true')
 
 // Theme state
 const showThemePanel = ref(false)
@@ -174,7 +171,6 @@ const tabs = [
   { id: 'group', name: '群聊' }
 ]
 
-const toggleCollapse = () => { isCollapsed.value = !isCollapsed.value }
 const closeUserMenu = () => { showMenu.value = false; selectedUser.value = null }
 const closeEmojiPicker = () => { showEmojiPicker.value = false }
 const addEmoji = (emoji) => { closeEmojiPicker(); navigator.clipboard?.writeText(emoji) }
@@ -198,8 +194,6 @@ const handlePrivateMessage = (user) => { messageTarget.value = user; showPrivate
   z-index: 999;
   transition: all 0.3s ease;
 }
-.chat-window.chat-collapsed {width: 600px; height: 1px; bottom: 10px; }
-
 .chat-header {
   display: flex;
   justify-content: space-between;
@@ -223,9 +217,11 @@ const handlePrivateMessage = (user) => { messageTarget.value = user; showPrivate
   padding: 4px 8px; border-radius: 6px; transition: background 0.2s;
 }
 .theme-toggle-btn:hover { background: rgba(255,255,255,0.2); }
-.toggle-chat { position: relative; top: -15px; right: -20px; background: none; border: none; font-size: 24px; cursor: pointer;
+.chat-close-btn {
+  background: none; border: none; font-size: 18px; cursor: pointer;
+  padding: 4px 8px; border-radius: 6px; transition: background 0.2s;
 }
-.toggle-chat:hover { transform: scale(1.3); transition: transform 0.5s; }
+.chat-close-btn:hover { background: rgba(255,255,255,0.2); }
 
 .chat-content {
   height: calc(100% - 44px);
@@ -281,4 +277,47 @@ const handlePrivateMessage = (user) => { messageTarget.value = user; showPrivate
   border-radius: 50%; color: #ff69b4; cursor: pointer;
 }
 .user-profile-container .close-btn:hover { color: #17dae0; }
+
+/* ========== 响应式：平板 (768-1024px) ========== */
+@media (max-width: 1024px) {
+  .chat-window {
+    width: 96vw;
+    height: 82vh;
+    bottom: 30px;
+    border-radius: 12px 12px 0 0;
+  }
+  .chat-header {
+    border-radius: 12px 12px 0 0;
+    padding: 8px 12px;
+  }
+  .chat-content { height: calc(100% - 40px); }
+  .chat-tabs button { font-size: 12px; padding: 4px 8px; }
+  .chat-tabs { gap: 6px; }
+  .theme-panel { width: 280px; }
+  .bg-presets { grid-template-columns: repeat(3, 1fr); }
+  .user-profile-container { width: 90vw; }
+}
+
+/* ========== 响应式：手机 (<768px) ========== */
+@media (max-width: 768px) {
+  .chat-window {
+    width: 100vw;
+    height: 75vh;
+    bottom: 0;
+    border-radius: 10px 10px 0 0;
+  }
+  .chat-header {
+    border-radius: 10px 10px 0 0;
+    padding: 6px 10px;
+  }
+  .chat-content { height: calc(100% - 36px); }
+  .chat-tabs button { font-size: 11px; padding: 3px 6px; }
+  .chat-tabs { gap: 4px; }
+  .header-actions { gap: 4px; }
+  .theme-toggle-btn, .chat-close-btn { font-size: 15px; padding: 3px 6px; }
+  .theme-panel { width: 240px; padding: 14px; }
+  .bg-presets { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .bg-preset img { width: 50px; height: 34px; }
+  .user-profile-container { width: 94vw; padding: 14px; }
+}
 </style>

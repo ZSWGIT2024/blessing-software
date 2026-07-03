@@ -3,6 +3,7 @@ package com.itheima.service.impl;
 import com.aliyun.oss.model.PartETag;
 import com.aliyun.oss.model.PartListing;
 import com.aliyun.oss.model.PartSummary;
+import com.itheima.exception.BusinessException;
 import com.itheima.utils.AliOssUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -171,7 +172,7 @@ public class OssUploadService {
      */
     public PartETag uploadChunk(String uploadId, int partNumber, byte[] chunkData, long partSize) {
         Map<String, Object> state = getUploadState(uploadId);
-        if (state == null) throw new RuntimeException("上传会话不存在或已过期: " + uploadId);
+        if (state == null) throw new BusinessException("上传会话不存在或已过期");
 
         String objectName = (String) state.get("objectName");
         return aliOssUtil.uploadPart(objectName, uploadId, partNumber, chunkData, partSize);
@@ -183,7 +184,7 @@ public class OssUploadService {
      */
     public String completeChunkUpload(String uploadId, List<PartETag> partETags) {
         Map<String, Object> state = getUploadState(uploadId);
-        if (state == null) throw new RuntimeException("上传会话不存在或已过期: " + uploadId);
+        if (state == null) throw new BusinessException("上传会话不存在或已过期");
 
         String objectName = (String) state.get("objectName");
         String url = aliOssUtil.completeMultipartUpload(objectName, uploadId, partETags);
@@ -290,7 +291,7 @@ public class OssUploadService {
      */
     public String getChunkPresignedUrl(String uploadId, int partNumber, String contentType) {
         Map<String, Object> state = getUploadState(uploadId);
-        if (state == null) throw new RuntimeException("上传会话不存在或已过期: " + uploadId);
+        if (state == null) throw new BusinessException("上传会话不存在或已过期");
         String objectName = (String) state.get("objectName");
         return aliOssUtil.generatePartUploadSignedUrl(objectName, uploadId, partNumber, 300, contentType);
     }

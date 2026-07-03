@@ -60,4 +60,10 @@ public interface ChatGroupEventMapper {
      */
     @Delete("DELETE FROM chat_group_event WHERE create_time < #{beforeTime}")
     int deleteOldEvents(@Param("beforeTime") java.time.LocalDateTime beforeTime);
+
+    /**
+     * 删除群的所有事件记录（管理员永久删除群时使用）
+     */
+    @Delete("DELETE FROM chat_group_event WHERE group_id = #{groupId}")
+    int deleteByGroupId(@Param("groupId") String groupId);
 }

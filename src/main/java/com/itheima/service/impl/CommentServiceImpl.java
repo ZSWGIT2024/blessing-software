@@ -116,7 +116,7 @@ public class CommentServiceImpl implements CommentService {
         } catch (Exception e) {
             log.error("发表评论失败", e);
             result.put("success", false);
-            result.put("message", "评论发布失败: " + e.getMessage());
+            result.put("message", "评论发布失败，请稍后重试");
         }
 
         return result;
@@ -175,7 +175,7 @@ public class CommentServiceImpl implements CommentService {
         } catch (Exception e) {
             log.error("删除评论失败", e);
             result.put("success", false);
-            result.put("message", "删除评论失败: " + e.getMessage());
+            result.put("message", "删除评论失败，请稍后重试");
         }
 
         return result;
@@ -221,7 +221,7 @@ public class CommentServiceImpl implements CommentService {
         } catch (Exception e) {
             log.error("获取评论列表失败", e);
             result.put("success", false);
-            result.put("message", "获取评论失败: " + e.getMessage());
+            result.put("message", "获取评论失败，请稍后重试");
         }
 
         return result;
@@ -386,7 +386,7 @@ public class CommentServiceImpl implements CommentService {
         } catch (Exception e) {
             log.error("点赞评论失败", e);
             result.put("success", false);
-            result.put("message", "点赞失败: " + e.getMessage());
+            result.put("message", "点赞失败，请稍后重试");
         }
 
         return result;
@@ -432,7 +432,7 @@ public class CommentServiceImpl implements CommentService {
         } catch (Exception e) {
             log.error("取消点赞评论失败", e);
             result.put("success", false);
-            result.put("message", "取消点赞失败: " + e.getMessage());
+            result.put("message", "取消点赞失败，请稍后重试");
         }
 
         return result;
@@ -471,7 +471,7 @@ public class CommentServiceImpl implements CommentService {
         } catch (Exception e) {
             log.error("获取用户评论列表失败", e);
             result.put("success", false);
-            result.put("message", "获取评论列表失败: " + e.getMessage());
+            result.put("message", "获取评论列表失败，请稍后重试");
         }
 
         return result;
@@ -511,7 +511,7 @@ public class CommentServiceImpl implements CommentService {
         } catch (Exception e) {
             log.error("获取用户点赞记录失败", e);
             result.put("success", false);
-            result.put("message", "获取点赞记录失败: " + e.getMessage());
+            result.put("message", "获取点赞记录失败，请稍后重试");
         }
 
         return result;
@@ -574,7 +574,7 @@ public class CommentServiceImpl implements CommentService {
         } catch (Exception e) {
             log.error("举报评论失败", e);
             result.put("success", false);
-            result.put("message", "举报失败: " + e.getMessage());
+            result.put("message", "举报失败，请稍后重试");
         }
 
         return result;
@@ -622,7 +622,7 @@ public class CommentServiceImpl implements CommentService {
         } catch (Exception e) {
             log.error("审核评论失败", e);
             result.put("success", false);
-            result.put("message", "审核失败: " + e.getMessage());
+            result.put("message", "审核失败，请稍后重试");
         }
 
         return result;
@@ -658,7 +658,7 @@ public class CommentServiceImpl implements CommentService {
         } catch (Exception e) {
             log.error("置顶评论失败", e);
             result.put("success", false);
-            result.put("message", "操作失败: " + e.getMessage());
+            result.put("message", "操作失败，请稍后重试");
         }
 
         return result;
@@ -694,7 +694,7 @@ public class CommentServiceImpl implements CommentService {
         } catch (Exception e) {
             log.error("管理员删除评论失败", e);
             result.put("success", false);
-            result.put("message", "删除失败: " + e.getMessage());
+            result.put("message", "删除失败，请稍后重试");
         }
 
         return result;
@@ -742,7 +742,7 @@ public class CommentServiceImpl implements CommentService {
         } catch (Exception e) {
             log.error("获取管理员评论列表失败", e);
             result.put("success", false);
-            result.put("message", "获取评论列表失败: " + e.getMessage());
+            result.put("message", "获取评论列表失败，请稍后重试");
         }
 
         return result;
@@ -776,7 +776,7 @@ public class CommentServiceImpl implements CommentService {
         } catch (Exception e) {
             log.error("获取评论统计信息失败", e);
             result.put("success", false);
-            result.put("message", "获取统计信息失败: " + e.getMessage());
+            result.put("message", "获取统计信息失败，请稍后重试");
         }
 
         return result;

@@ -1,5 +1,14 @@
 <template>
   <div class="user-management">
+    <!-- 管理标签页 -->
+    <div class="management-tabs">
+      <button :class="['tab-btn', { active: activeTab === 'users' }]" @click="activeTab = 'users'; resetFilters()">用户管理</button>
+      <button :class="['tab-btn', { active: activeTab === 'groups' }]" @click="activeTab = 'groups'; resetGroupFilters()">群组管理</button>
+    </div>
+
+    <!-- ==================== 用户管理 ==================== -->
+    <template v-if="activeTab === 'users'">
+
     <!-- 搜索和筛选区域 -->
     <div class="filter-bar">
       <div class="search-section">
@@ -72,7 +81,11 @@
         <tbody>
           <tr v-for="user in userList" :key="user.id">
             <td>{{ user.id }}</td>
-            <td>{{ user.username }}</td>
+            <td>
+              <span class="copyable" @click="copyText(user.username)" title="点击复制">
+                {{ user.username }}
+              </span>
+            </td>
             <td>{{ user.phone }}</td>
             <td>
               <span :class="`vip-badge vip-${user.vipType}`">
@@ -169,6 +182,14 @@
         </div>
         <div class="modal-body" v-if="currentUser">
           <div class="user-info-grid">
+            <div class="info-item">
+              <label>用户名：</label>
+              <span>{{ currentUser.username || '未设置' }}</span>
+            </div>
+            <div class="info-item">
+              <label>手机号：</label>
+              <span>{{ currentUser.phone || '未绑定' }}</span>
+            </div>
             <div class="info-item">
               <label>用户昵称：</label>
               <span>{{ currentUser.nickname }}</span>
@@ -293,18 +314,197 @@
         </div>
       </div>
     </div>
+
+    </template>
+
+    <!-- ==================== 群组管理 ==================== -->
+    <template v-if="activeTab === 'groups'">
+      <div class="filter-bar">
+        <div class="search-section">
+          <input type="text" placeholder="搜索群名、群ID或群主用户名..." v-model="groupSearchParams.keyword" @keyup.enter="loadGroups">
+          <button @click="loadGroups" :disabled="groupLoading">搜索</button>
+          <button @click="resetGroupFilters" class="secondary">重置</button>
+        </div>
+        <div class="advanced-filters" v-if="showGroupFilters">
+          <div class="filter-row">
+            <div class="filter-group">
+              <label>状态：</label>
+              <select v-model="groupSearchParams.status">
+                <option value="">全部</option>
+                <option value="active">正常</option>
+                <option value="dissolved">已解散</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label>加入方式：</label>
+              <select v-model="groupSearchParams.joinPermission">
+                <option value="">全部</option>
+                <option value="anyone">自由加入</option>
+                <option value="approval">需审核</option>
+                <option value="invite">仅邀请</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <button @click="showGroupFilters = !showGroupFilters" class="toggle-filters">
+          {{ showGroupFilters ? '收起筛选' : '高级筛选' }}
+        </button>
+      </div>
+
+      <div class="table-container">
+        <table class="user-table">
+          <thead>
+            <tr>
+              <th>群ID</th>
+              <th>群名称</th>
+              <th>群主ID</th>
+              <th>成员数</th>
+              <th>上限</th>
+              <th>加入方式</th>
+              <th>状态</th>
+              <th>创建时间</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="group in groupList" :key="group.groupId">
+              <td>
+                <span class="copyable" @click="copyText(group.groupId)" title="点击复制群ID">{{ group.groupId.substring(0, 8) }}...</span>
+              </td>
+              <td>
+                <span class="copyable" @click="copyText(group.name)" title="点击复制群名">{{ group.name }}</span>
+              </td>
+              <td>{{ group.ownerId }}</td>
+              <td>{{ group.currentMembers }}</td>
+              <td>{{ group.maxMembers }}</td>
+              <td>{{ joinPermLabel(group.joinPermission) }}</td>
+              <td>
+                <span :class="['status-badge', group.isDissolved ? 'status-banned' : 'status-active']">
+                  {{ group.isDissolved ? '已解散' : '正常' }}
+                </span>
+              </td>
+              <td>{{ formatDate(group.createTime) }}</td>
+              <td>
+                <div class="action-buttons">
+                  <button @click="viewGroupDetail(group.groupId)" class="btn-detail">详情</button>
+                  <button @click="openGroupEdit(group)" class="btn-status btn-mute" v-if="!group.isDissolved">编辑</button>
+                  <button @click="confirmDissolveGroup(group)" class="btn-status btn-ban" v-if="!group.isDissolved">解散</button>
+                  <button @click="confirmRestoreGroup(group)" class="btn-status btn-unmute" v-if="group.isDissolved">恢复</button>
+                  <button @click="confirmDeleteGroupPermanent(group)" class="btn-status btn-ban" v-if="group.isDissolved">删除</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div v-if="groupLoading" class="loading-overlay">
+          <div class="spinner"></div>
+          <p>加载中...</p>
+        </div>
+        <div v-if="!groupLoading && groupList.length === 0" class="empty-state">
+          <p>暂无群组数据</p>
+        </div>
+      </div>
+
+      <div class="pagination" v-if="groupPagination.total > 0">
+        <button :disabled="groupPagination.page === 1" @click="changeGroupPage(groupPagination.page - 1)">上一页</button>
+        <span class="page-info">第 {{ groupPagination.page }} 页 / 共 {{ groupPagination.totalPages }} 页 ({{ groupPagination.total }} 条记录)</span>
+        <button :disabled="groupPagination.page >= groupPagination.totalPages" @click="changeGroupPage(groupPagination.page + 1)">下一页</button>
+        <div class="page-size">
+          <label>每页显示：</label>
+          <select v-model="groupPageSize" @change="changeGroupPageSize">
+            <option value="10">10</option>
+            <option value="20">20</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 群组详情模态框 -->
+      <div v-if="showGroupDetailModal" class="modal-overlay">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h3>群组详情</h3>
+            <button @click="showGroupDetailModal = false" class="close-btn">×</button>
+          </div>
+          <div class="modal-body" v-if="currentGroupDetail">
+            <div class="user-info-grid">
+              <div class="info-item"><label>群ID：</label><span class="copyable" @click="copyText(currentGroupDetail.groupId)">{{ currentGroupDetail.groupId }}</span></div>
+              <div class="info-item"><label>群名称：</label><span class="copyable" @click="copyText(currentGroupDetail.name)">{{ currentGroupDetail.name }}</span></div>
+              <div class="info-item"><label>群主ID：</label><span>{{ currentGroupDetail.ownerId }}</span></div>
+              <div class="info-item"><label>成员数：</label><span>{{ currentGroupDetail.currentMembers }} / {{ currentGroupDetail.maxMembers }}</span></div>
+              <div class="info-item"><label>加入方式：</label><span>{{ joinPermLabel(currentGroupDetail.joinPermission) }}</span></div>
+              <div class="info-item"><label>状态：</label><span :class="['status-badge', currentGroupDetail.isDissolved ? 'status-banned' : 'status-active']">{{ currentGroupDetail.isDissolved ? '已解散' : '正常' }}</span></div>
+              <div class="info-item"><label>全员禁言：</label><span>{{ currentGroupDetail.isMutedAll ? '是' : '否' }}</span></div>
+              <div class="info-item"><label>描述：</label><span>{{ currentGroupDetail.description || '无' }}</span></div>
+              <div class="info-item"><label>创建时间：</label><span>{{ formatDate(currentGroupDetail.createTime) }}</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 群组编辑模态框 -->
+      <div v-if="showGroupEditModal" class="modal-overlay">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h3>编辑群组 - {{ editingGroup?.name }}</h3>
+            <button @click="showGroupEditModal = false" class="close-btn">×</button>
+          </div>
+          <div class="modal-body">
+            <div class="form-group">
+              <label>群名称：</label>
+              <input v-model="groupEditForm.name" maxlength="50">
+            </div>
+            <div class="form-group">
+              <label>描述：</label>
+              <textarea v-model="groupEditForm.description" rows="3" maxlength="500"></textarea>
+            </div>
+            <div class="form-group">
+              <label>最大成员数：</label>
+              <input type="number" v-model.number="groupEditForm.maxMembers" min="1" max="500">
+            </div>
+            <div class="form-group">
+              <label>加入方式：</label>
+              <select v-model="groupEditForm.joinPermission">
+                <option value="anyone">自由加入</option>
+                <option value="approval">需审核</option>
+                <option value="invite">仅邀请</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>全员禁言：</label>
+              <select v-model="groupEditForm.isMutedAll">
+                <option :value="false">否</option>
+                <option :value="true">是</option>
+              </select>
+            </div>
+            <div class="modal-footer">
+              <button @click="saveGroupEdit" :disabled="groupSaving">{{ groupSaving ? '保存中...' : '保存' }}</button>
+              <button @click="showGroupEditModal = false" class="secondary">取消</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, reactive, computed } from 'vue'
+import { ref, onMounted, reactive, computed, watch } from 'vue'
 import {
   getUserListService,
   getUserDetailService,
   updateUserStatusService,
   updateUserVipService,
   updateUserCoinsService,
-  updateUserLevelService
+  updateUserLevelService,
+  getAdminGroupListService,
+  getAdminGroupDetailService,
+  updateAdminGroupService,
+  deleteAdminGroupService,
+  restoreAdminGroupService,
+  deleteAdminGroupPermanentService
 } from '@/api/adminUser'
 import { searchUserByEs } from '@/api/esSearch'
 import {
@@ -317,6 +517,27 @@ import { toChineseLocation } from '@/utils/locationMap'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 const cl = (loc) => toChineseLocation(loc)
+
+// 管理标签页
+const activeTab = ref('users')
+
+// 一键复制
+const copyText = async (text) => {
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success('已复制: ' + text)
+  } catch {
+    // fallback
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.style.position = 'fixed'; textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    document.execCommand('copy')
+    document.body.removeChild(textarea)
+    ElMessage.success('已复制: ' + text)
+  }
+}
 
 // 响应式数据
 const userList = ref([]) // 用户列表数据
@@ -769,6 +990,213 @@ const getStatusName = (status) => {
   return names[status] || '未知'
 }
 
+// ==================== 群组管理 ====================
+
+const groupList = ref([])
+const groupLoading = ref(false)
+const showGroupFilters = ref(false)
+const showGroupDetailModal = ref(false)
+const showGroupEditModal = ref(false)
+const currentGroupDetail = ref(null)
+const editingGroup = ref(null)
+const groupSaving = ref(false)
+
+const groupSearchParams = reactive({
+  keyword: '',
+  status: '',
+  joinPermission: ''
+})
+
+const groupPagination = reactive({
+  page: 1,
+  size: 20,
+  total: 0,
+  totalPages: 0
+})
+
+const groupPageSize = ref(20)
+
+const groupEditForm = reactive({
+  name: '',
+  description: '',
+  maxMembers: 200,
+  joinPermission: 'anyone',
+  isMutedAll: false
+})
+
+const joinPermLabel = (perm) => {
+  const map = { anyone: '自由加入', approval: '需审核', invite: '仅邀请' }
+  return map[perm] || perm
+}
+
+const loadGroups = async () => {
+  try {
+    groupLoading.value = true
+    const res = await getAdminGroupListService({
+      page: groupPagination.page,
+      size: groupPageSize.value,
+      keyword: groupSearchParams.keyword,
+      status: groupSearchParams.status,
+      joinPermission: groupSearchParams.joinPermission
+    })
+    if (res.code === 0) {
+      groupList.value = res.data.groups || []
+      groupPagination.total = res.data.total || 0
+      groupPagination.totalPages = res.data.totalPages || 0
+    }
+  } catch (e) {
+    console.error('加载群组列表失败:', e)
+  } finally {
+    groupLoading.value = false
+  }
+}
+
+const resetGroupFilters = () => {
+  groupSearchParams.keyword = ''
+  groupSearchParams.status = ''
+  groupSearchParams.joinPermission = ''
+  groupPagination.page = 1
+  loadGroups()
+}
+
+const changeGroupPage = (page) => {
+  if (page < 1 || page > groupPagination.totalPages) return
+  groupPagination.page = page
+  loadGroups()
+}
+
+const changeGroupPageSize = () => {
+  groupPagination.page = 1
+  loadGroups()
+}
+
+const viewGroupDetail = async (groupId) => {
+  try {
+    const res = await getAdminGroupDetailService(groupId)
+    if (res.code === 0) {
+      currentGroupDetail.value = res.data
+      showGroupDetailModal.value = true
+    }
+  } catch (e) {
+    console.error('获取群组详情失败:', e)
+  }
+}
+
+const openGroupEdit = (group) => {
+  editingGroup.value = group
+  groupEditForm.name = group.name || ''
+  groupEditForm.description = group.description || ''
+  groupEditForm.maxMembers = group.maxMembers || 200
+  groupEditForm.joinPermission = group.joinPermission || 'anyone'
+  groupEditForm.isMutedAll = group.isMutedAll || false
+  showGroupEditModal.value = true
+}
+
+const saveGroupEdit = async () => {
+  if (!editingGroup.value) return
+  try {
+    groupSaving.value = true
+    const res = await updateAdminGroupService(editingGroup.value.groupId, {
+      name: groupEditForm.name,
+      description: groupEditForm.description,
+      maxMembers: groupEditForm.maxMembers,
+      joinPermission: groupEditForm.joinPermission,
+      isMutedAll: groupEditForm.isMutedAll
+    })
+    if (res.code === 0) {
+      ElMessage.success('群组信息已更新')
+      showGroupEditModal.value = false
+      loadGroups()
+    } else {
+      ElMessage.error(res.msg || '更新失败')
+    }
+  } catch (e) {
+    console.error('更新群组失败:', e)
+    ElMessage.error('操作失败')
+  } finally {
+    groupSaving.value = false
+  }
+}
+
+const confirmDissolveGroup = async (group) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要解散群组「${group.name}」吗？解散后所有成员将无法发送消息。`,
+      '解散群组',
+      { confirmButtonText: '确定解散', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  try {
+    const res = await deleteAdminGroupService(group.groupId)
+    if (res.code === 0) {
+      ElMessage.success('群组已解散')
+      loadGroups()
+    } else {
+      ElMessage.error(res.msg || '操作失败')
+    }
+  } catch (e) {
+    console.error('解散群组失败:', e)
+    ElMessage.error('操作失败')
+  }
+}
+
+const confirmRestoreGroup = async (group) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要恢复群组「${group.name}」吗？恢复后成员可重新发送消息。`,
+      '恢复群组',
+      { confirmButtonText: '确定恢复', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  try {
+    const res = await restoreAdminGroupService(group.groupId)
+    if (res.code === 0) {
+      ElMessage.success('群组已恢复')
+      loadGroups()
+    } else {
+      ElMessage.error(res.msg || '操作失败')
+    }
+  } catch (e) {
+    console.error('恢复群组失败:', e)
+    ElMessage.error('操作失败')
+  }
+}
+
+const confirmDeleteGroupPermanent = async (group) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要永久删除群组「${group.name}」吗？此操作将删除该群组及所有成员数据，不可恢复！`,
+      '永久删除群组',
+      { confirmButtonText: '确定删除', cancelButtonText: '取消', type: 'error' }
+    )
+  } catch {
+    return
+  }
+  try {
+    const res = await deleteAdminGroupPermanentService(group.groupId)
+    if (res.code === 0) {
+      ElMessage.success('群组已永久删除')
+      loadGroups()
+    } else {
+      ElMessage.error(res.msg || '操作失败')
+    }
+  } catch (e) {
+    console.error('永久删除群组失败:', e)
+    ElMessage.error('操作失败')
+  }
+}
+
+// 切换到群组管理时自动加载
+const initGroupTab = () => {
+  if (activeTab.value === 'groups' && groupList.value.length === 0) {
+    loadGroups()
+  }
+}
+
 /**
  * 格式化日期时间
  * @param {string|Date} date - 日期
@@ -785,6 +1213,13 @@ const formatDate = (date) => {
     minute: '2-digit'
   })
 }
+
+// 切换标签页时加载对应数据
+watch(activeTab, (tab) => {
+  if (tab === 'groups' && groupList.value.length === 0) {
+    loadGroups()
+  }
+})
 </script>
 
 <style scoped>
@@ -792,6 +1227,52 @@ const formatDate = (date) => {
   padding: 20px;
   background: #f5f7fa;
   min-height: 100vh;
+}
+
+/* 标签页样式 */
+.management-tabs {
+  display: flex;
+  gap: 0;
+  margin-bottom: 20px;
+  background: white;
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.tab-btn {
+  flex: 1;
+  padding: 10px 20px;
+  border: none;
+  background: transparent;
+  color: #666;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: all 0.2s;
+}
+
+.tab-btn:hover {
+  color: #1890ff;
+  background: #f0f5ff;
+}
+
+.tab-btn.active {
+  background: #1890ff;
+  color: white;
+}
+
+/* 可复制文本样式 */
+.copyable {
+  cursor: pointer;
+  transition: all 0.15s;
+  border-bottom: 1px dashed transparent;
+}
+
+.copyable:hover {
+  color: #1890ff;
+  border-bottom-color: #1890ff;
 }
 
 /* 筛选栏样式 */

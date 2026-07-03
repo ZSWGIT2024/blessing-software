@@ -24,6 +24,7 @@ public class WebConfig implements WebMvcConfigurer {
         // 登录认证拦截器
         registry.addInterceptor(loginInterceptor)
                 .excludePathPatterns("/user/register", "/user/login", "/user/loginByCode", "/user/captcha",
-                        "/user/sendSMSCode", "/user/resetPwdByCode", "/user/refreshToken");
+                        "/user/sendSMSCode", "/user/resetPwdByCode", "/user/refreshToken",
+                        "/welcomePage/active");
     }
 }

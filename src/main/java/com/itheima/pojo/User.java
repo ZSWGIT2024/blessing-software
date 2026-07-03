@@ -162,7 +162,9 @@ public class User {
      */
     @JsonIgnore
     public boolean canUpload(int todayUploadCount) {
-        if (!isActive()) {
+        // 封禁或注销用户不能上传，禁言用户仅限制发言
+        if (UserConstant.STATUS_BANNED.equals(this.status)
+                || UserConstant.STATUS_DELETED.equals(this.status)) {
             return false;
         }
 

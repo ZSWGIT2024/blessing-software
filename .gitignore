@@ -61,6 +61,7 @@ bootstrap-prod.yml
 sensitive-words.txt
 履歴経験説明書.txt
 プロジェクト経験_改訂版.txt
+docs/
 
 # ========== Maven / Gradle 本地仓库 ==========
 repository/

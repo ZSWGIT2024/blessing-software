@@ -38,7 +38,7 @@ public class FeedbackController {
                 String objectName = ossUploadService.generateObjectName(userId, file.getOriginalFilename(), "feedback");
                 fileUrl = ossUploadService.directUpload(file, userId, "feedback");
             } catch (IOException e) {
-                return Result.error("上传失败：" + e.getMessage());
+                return Result.error("上传失败，请稍后重试");
             }
 
             Map<String, Object> data = new HashMap<>();

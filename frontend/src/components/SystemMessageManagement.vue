@@ -20,12 +20,28 @@
         </select>
       </div>
       <div class="form-group" v-if="form.targetType === 'user'">
-        <label>目标用户ID</label>
-        <input v-model="form.targetId" placeholder="请输入用户ID">
+        <label>目标用户</label>
+        <div class="search-select">
+          <input v-model="userSearchKeyword" placeholder="输入用户名搜索..." @input="searchUsers" @focus="userDropdownVisible = true">
+          <div class="dropdown" v-if="userDropdownVisible && userResults.length > 0">
+            <div v-for="u in userResults" :key="u.id" class="dropdown-item" @click="selectUser(u)">
+              <img :src="u.avatar" class="user-avatar">{{ u.username }} (ID: {{ u.id }})
+            </div>
+          </div>
+        </div>
+        <span v-if="form.targetId" class="selected-target">已选: {{ form._targetName || form.targetId }}</span>
       </div>
       <div class="form-group" v-if="form.targetType === 'group'">
-        <label>目标群ID</label>
-        <input v-model="form.targetId" placeholder="请输入群ID">
+        <label>目标群聊</label>
+        <div class="search-select">
+          <input v-model="groupSearchKeyword" placeholder="输入群名称搜索..." @input="searchGroups" @focus="groupDropdownVisible = true">
+          <div class="dropdown" v-if="groupDropdownVisible && groupResults.length > 0">
+            <div v-for="g in groupResults" :key="g.groupId" class="dropdown-item" @click="selectGroup(g)">
+              <img :src="g.avatar" class="user-avatar">{{ g.name }} (ID: {{ g.groupId }})
+            </div>
+          </div>
+        </div>
+        <span v-if="form.targetId" class="selected-target">已选: {{ form._targetName || form.targetId }}</span>
       </div>
       <div class="form-group">
         <label>生效时间（可选）</label>
@@ -89,6 +105,8 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as sysMsgApi from '@/api/systemMessageApi'
+import { searchUsersService } from '@/api/adminUser'
+import { searchGroups as searchGroupApi } from '@/api/groupChatApi'
 
 const messages = ref([])
 const editingMsg = ref(null)
@@ -104,10 +122,63 @@ const form = reactive({
   expireTime: ''
 })
 
+const userSearchKeyword = ref('')
+const groupSearchKeyword = ref('')
+const userResults = ref([])
+const groupResults = ref([])
+const userDropdownVisible = ref(false)
+const groupDropdownVisible = ref(false)
+let userSearchTimer = null
+let groupSearchTimer = null
+
+const searchUsers = () => {
+  clearTimeout(userSearchTimer)
+  const kw = userSearchKeyword.value.trim()
+  if (!kw) { userResults.value = []; return }
+  userSearchTimer = setTimeout(async () => {
+    try {
+      const res = await searchUsersService(kw)
+      if (res.code === 0 && res.data) userResults.value = res.data
+    } catch (_) {}
+  }, 300)
+}
+
+const selectUser = (u) => {
+  form.targetId = String(u.id)
+  form._targetName = u.username
+  userSearchKeyword.value = u.username
+  userResults.value = []
+  userDropdownVisible.value = false
+}
+
+const searchGroups = () => {
+  clearTimeout(groupSearchTimer)
+  const kw = groupSearchKeyword.value.trim()
+  if (!kw) { groupResults.value = []; return }
+  groupSearchTimer = setTimeout(async () => {
+    try {
+      const res = await searchGroupApi(kw)
+      if (res.code === 0 && res.data) groupResults.value = res.data
+    } catch (_) {}
+  }, 300)
+}
+
+const selectGroup = (g) => {
+  form.targetId = g.groupId
+  form._targetName = g.name
+  groupSearchKeyword.value = g.name
+  groupResults.value = []
+  groupDropdownVisible.value = false
+}
+
 const resetForm = () => {
   Object.assign(form, {
     title: '', content: '', targetType: 'all', targetId: '', effectiveTime: '', expireTime: ''
   })
+  userSearchKeyword.value = ''
+  groupSearchKeyword.value = ''
+  userResults.value = []
+  groupResults.value = []
 }
 
 const targetLabel = (msg) => {
@@ -207,7 +278,17 @@ const handleDelete = async (msg) => {
   }
 }
 
-onMounted(() => loadMessages())
+onMounted(() => {
+  loadMessages()
+  document.addEventListener('click', closeDropdowns)
+})
+
+const closeDropdowns = (e) => {
+  if (!e.target.closest('.search-select')) {
+    userDropdownVisible.value = false
+    groupDropdownVisible.value = false
+  }
+}
 </script>
 
 <style scoped>
@@ -241,4 +322,12 @@ onMounted(() => loadMessages())
 .action-btn.activate { background: #e8f5e9; color: #4caf50; }
 .action-btn.delete { background: #ffebee; color: #ff4444; }
 .empty-list { text-align: center; color: #999; padding: 40px; font-size: 13px; }
+
+.search-select { position: relative; }
+.search-select input { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px; box-sizing: border-box; }
+.dropdown { position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #ddd; border-radius: 6px; max-height: 200px; overflow-y: auto; z-index: 100; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+.dropdown-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; font-size: 13px; }
+.dropdown-item:hover { background: #f5f5f5; }
+.user-avatar { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
+.selected-target { font-size: 12px; color: #50b9b4; margin-top: 4px; display: inline-block; }
 </style>

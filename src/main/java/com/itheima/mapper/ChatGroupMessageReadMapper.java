@@ -93,4 +93,13 @@ public interface ChatGroupMessageReadMapper {
     @Select("SELECT COUNT(*) FROM chat_group_message_read WHERE group_id = #{groupId} " +
             "AND user_id = #{userId} AND is_read = 0")
     int countUnreadByGroup(@Param("groupId") String groupId, @Param("userId") Integer userId);
+
+    /**
+     * 删除群的所有已读记录（管理员永久删除群时使用）
+     * 通过 JOIN chat_group_message 找到该群的所有消息的已读记录并删除
+     */
+    @Delete("DELETE cgmr FROM chat_group_message_read cgmr " +
+            "INNER JOIN chat_group_message cgm ON cgmr.message_id = cgm.message_id " +
+            "WHERE cgm.group_id = #{groupId}")
+    int deleteByGroupId(@Param("groupId") String groupId);
 }

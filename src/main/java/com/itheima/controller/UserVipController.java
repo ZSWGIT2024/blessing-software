@@ -84,7 +84,7 @@ public class UserVipController {
 
         } catch (Exception e) {
             log.error("创建VIP订单失败: vipType={}, payType={}", vipType, payType, e);
-            return Result.error(e.getMessage());
+            return Result.error("创建订单失败，请稍后重试");
         }
     }
 
@@ -177,7 +177,7 @@ public class UserVipController {
 
         } catch (Exception e) {
             log.error("续费VIP失败: vipType={}, payType={}", vipType, payType, e);
-            return Result.error(e.getMessage());
+            return Result.error("续费失败，请稍后重试");
         }
     }
 

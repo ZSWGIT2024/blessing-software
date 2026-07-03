@@ -4,8 +4,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.itheima.dto.WorldMessageDTO;
 import com.itheima.mapper.AvatarFrameMapper;
 import com.itheima.mapper.ChatWorldMessageMapper;
+import com.itheima.mapper.UserMapper;
 import com.itheima.pojo.AvatarFrame;
 import com.itheima.pojo.ChatWorldMessage;
+import com.itheima.pojo.User;
 import com.itheima.common.UserConstant;
 import com.itheima.pojo.Result;
 import com.itheima.service.ExpService;
@@ -13,6 +15,7 @@ import com.itheima.service.RateLimitService;
 import com.itheima.service.WorldChatService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +28,7 @@ import java.util.*;
 public class WorldChatServiceImpl implements WorldChatService {
 
     private final ChatWorldMessageMapper worldMessageMapper;
+    private final UserMapper userMapper;
     private final RateLimitService rateLimitService;
     private final SensitiveFilterService sensitiveFilterService;
     private final ObjectMapper objectMapper;
@@ -37,6 +41,12 @@ public class WorldChatServiceImpl implements WorldChatService {
     public Result<Map<String, Object>> sendWorldMessage(Integer senderId, String content, String contentType,
                                                          String messageId, Map<String, Object> extraData) {
         try {
+            // 检查用户全局状态（封禁/禁言）
+            User sender = userMapper.findUserById(senderId);
+            if (sender == null) return Result.error("用户不存在");
+            if ("banned".equals(sender.getStatus())) return Result.error("您的账号已被封禁，无法发送消息");
+            if ("muted".equals(sender.getStatus())) return Result.error("您已被禁言，无法发送消息");
+
             if (!rateLimitService.checkWorldChatRate(senderId)) {
                 return Result.error("世界聊天发送过于频繁，请稍后再试");
             }
@@ -104,9 +114,15 @@ public class WorldChatServiceImpl implements WorldChatService {
             if (fileUrl != null) result.put("fileUrl", fileUrl);
 
             return Result.success(result);
+        } catch (DuplicateKeyException e) {
+            log.warn("世界消息重复插入（幂等处理）messageId:{}", messageId);
+            Map<String, Object> result = new HashMap<>();
+            result.put("messageId", messageId);
+            result.put("status", "sent");
+            return Result.success(result);
         } catch (Exception e) {
             log.error("发送世界消息失败", e);
-            return Result.error("消息发送失败: " + e.getMessage());
+            return Result.error("消息发送失败，请稍后重试");
         }
     }
 

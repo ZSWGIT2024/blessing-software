@@ -3,11 +3,14 @@ package com.itheima.websocket;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.itheima.dto.ChatMessageDTO;
+import com.itheima.exception.BusinessException;
 import com.itheima.dto.FriendRelationDTO;
 import com.itheima.dto.UserSimpleDTO;
+import com.itheima.dto.WorldMessageDTO;
 import com.itheima.mapper.ChatGroupMemberMapper;
 import com.itheima.mapper.SocialMapper;
 import com.itheima.mapper.UserMapper;
+import com.itheima.mapper.UserSettingMapper;
 import com.itheima.pojo.ChatMessage;
 import com.itheima.pojo.Result;
 import com.itheima.service.GroupChatService;
@@ -20,6 +23,7 @@ import com.itheima.service.impl.SocialCacheService;
 import com.itheima.utils.TimeUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -56,6 +60,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     private final SocialCacheService cacheService;
     private final SocialMapper socialMapper;
     private final UserMapper userMapper;
+    private final UserSettingMapper userSettingMapper;
     private final ChatGroupMemberMapper groupMemberMapper;
     private final GroupChatService groupChatService;
     private final WorldChatService worldChatService;
@@ -72,7 +77,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     }
 
     /**
-     * 连接建立后的回调
+     * 连接建立后的回调 — 推送积压的离线消息
      */
     @Override
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
@@ -105,6 +110,101 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         welcomeMsg.put("message", "连接成功");
         welcomeMsg.put("timestamp", LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
         session.sendMessage(new TextMessage(objectMapper.writeValueAsString(welcomeMsg)));
+
+        // —— 推送积压的离线消息 ——
+        deliverOfflineMessages(userId, session);
+    }
+
+    /**
+     * 上线后推送三种离线消息：好友私信、群聊消息、世界聊天最近消息
+     */
+    private void deliverOfflineMessages(Integer userId, WebSocketSession session) {
+        // 1. 推送好友私信离线消息
+        try {
+            List<ChatMessageDTO> offlineMsgs = offlineMessageService.getAndClearOfflineMessages(userId);
+            if (offlineMsgs != null && !offlineMsgs.isEmpty()) {
+                // 批量预取发送者信息（避免 N+1 查询）
+                Map<Integer, Map<String, Object>> senderInfoCache = new HashMap<>();
+                for (ChatMessageDTO msg : offlineMsgs) {
+                    if (msg.getSenderId() != null) {
+                        senderInfoCache.computeIfAbsent(msg.getSenderId(), this::getUserSimpleInfo);
+                    }
+                }
+                for (ChatMessageDTO msg : offlineMsgs) {
+                    Map<String, Object> push = new HashMap<>();
+                    push.put("type", "message");
+                    push.put("messageId", msg.getMessageId());
+                    push.put("senderId", msg.getSenderId());
+                    push.put("receiverId", msg.getReceiverId());
+                    push.put("content", msg.getContent());
+                    push.put("contentType", msg.getContentType() != null ? msg.getContentType() : "text");
+                    push.put("chatType", msg.getChatType());
+                    push.put("timestamp", System.currentTimeMillis());
+                    push.put("offline", true);
+                    Map<String, Object> si = senderInfoCache.get(msg.getSenderId());
+                    if (si != null) {
+                        push.put("senderName", si.get("username"));
+                        push.put("senderAvatar", si.get("avatar"));
+                        push.put("senderAvatarFrame", si.get("avatarFrame"));
+                    }
+                    session.sendMessage(new TextMessage(objectMapper.writeValueAsString(push)));
+                }
+                log.info("已推送 {} 条好友离线消息给用户 {}", offlineMsgs.size(), userId);
+            }
+        } catch (Exception e) {
+            log.error("推送好友离线消息失败 userId:{}", userId, e);
+        }
+
+        // 2. 推送群聊离线消息
+        try {
+            Map<String, List<Object>> groupOffline = offlineMessageService.getAllOfflineGroupMessages(userId);
+            if (groupOffline != null && !groupOffline.isEmpty()) {
+                for (Map.Entry<String, List<Object>> entry : groupOffline.entrySet()) {
+                    for (Object msgObj : entry.getValue()) {
+                        session.sendMessage(new TextMessage(objectMapper.writeValueAsString(msgObj)));
+                    }
+                }
+                log.info("已推送 {} 个群的离线消息给用户 {}", groupOffline.size(), userId);
+            }
+        } catch (Exception e) {
+            log.error("推送群聊离线消息失败 userId:{}", userId, e);
+        }
+
+        // 3. 推送最近的世界聊天消息（断线重连时快速补洞）
+        //    查询返回 DESC（最新在前），反转为 ASC 后逐条推送以匹配前端消息顺序
+        try {
+            Result<List<WorldMessageDTO>> worldResult = worldChatService.getWorldMessages(null, 20);
+            if (worldResult.getCode() == 0 && worldResult.getData() != null) {
+                List<WorldMessageDTO> list = worldResult.getData();
+                java.util.Collections.reverse(list); // DESC → ASC，旧→新顺序
+                for (WorldMessageDTO wm : list) {
+                    Map<String, Object> push = new HashMap<>();
+                    push.put("type", "world_message");
+                    push.put("messageId", wm.getMessageId());
+                    push.put("senderId", wm.getSenderId());
+                    push.put("senderName", wm.getSenderName());
+                    push.put("senderAvatar", wm.getSenderAvatar());
+                    push.put("senderAvatarFrame", wm.getSenderAvatarFrame());
+                    push.put("content", wm.getContent());
+                    push.put("contentType", wm.getContentType() != null ? wm.getContentType() : "text");
+                    // extraData 在 DTO 中是 JSON 字符串，需解析为 Map 以便前端展开 fileUrl/fileName 等字段
+                    if (wm.getExtraData() != null && !wm.getExtraData().isEmpty()) {
+                        try {
+                            push.put("extraData", objectMapper.readValue(wm.getExtraData(), Map.class));
+                        } catch (Exception ignored) {
+                            push.put("extraData", wm.getExtraData());
+                        }
+                    }
+                    push.put("timestamp", wm.getCreateTime() != null
+                            ? java.sql.Timestamp.valueOf(wm.getCreateTime()).getTime()
+                            : System.currentTimeMillis());
+                    session.sendMessage(new TextMessage(objectMapper.writeValueAsString(push)));
+                }
+                log.info("已推送 {} 条世界聊天最近消息给用户 {}", list.size(), userId);
+            }
+        } catch (Exception e) {
+            log.error("推送世界聊天最近消息失败 userId:{}", userId, e);
+        }
     }
 
     /**
@@ -160,19 +260,23 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
                 default:
                     log.warn("未知的消息类型: {}", type);
             }
-        } catch (Exception e) {
-            log.error("处理WebSocket消息失败", e);
-
-            // 发送错误消息给客户端
+        } catch (BusinessException e) {
+            log.warn("WebSocket业务异常: {}", e.getMessage());
             Map<String, Object> errorMsg = new HashMap<>();
             errorMsg.put("type", "error");
-            errorMsg.put("message", "消息处理失败: " + e.getMessage());
+            errorMsg.put("message", e.getMessage());
+            session.sendMessage(new TextMessage(objectMapper.writeValueAsString(errorMsg)));
+        } catch (Exception e) {
+            log.error("处理WebSocket消息失败", e);
+            Map<String, Object> errorMsg = new HashMap<>();
+            errorMsg.put("type", "error");
+            errorMsg.put("message", "消息处理失败，请稍后重试");
             session.sendMessage(new TextMessage(objectMapper.writeValueAsString(errorMsg)));
         }
     }
 
     /**
-     * 处理聊天消息
+     * 处理聊天消息（好友私信）
      */
     private void handleChatMessage(Integer senderId, Map<String, Object> payload) throws Exception {
         Integer receiverId = (Integer) payload.get("receiverId");
@@ -182,7 +286,24 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         String messageId = (String) payload.get("messageId");
         Long timestamp = TimeUtils.toTimestamp(payload.get("timestamp"));
 
-        // 0. 敏感词过滤
+        // 0. 检查用户状态（封禁/禁言）
+        String permissionError = checkUserMessagePermission(senderId);
+        if (permissionError != null) {
+            Map<String, Object> errorMsg = new HashMap<>();
+            errorMsg.put("type", "error");
+            errorMsg.put("message", permissionError);
+            WebSocketSession senderSession = onlineSessions.get(senderId);
+            if (senderSession != null && senderSession.isOpen()) {
+                senderSession.sendMessage(new TextMessage(objectMapper.writeValueAsString(errorMsg)));
+            }
+            // 封禁用户强制断开连接
+            if (permissionError.contains("封禁")) {
+                kickUser(senderId, permissionError);
+            }
+            return;
+        }
+
+        // 1. 敏感词过滤
         String filteredContent = sensitiveFilterService.filter(content);
         if (filteredContent == null) {
             Map<String, Object> errorMsg = new HashMap<>();
@@ -197,26 +318,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         List<String> sensitiveWords = sensitiveFilterService.findAllSensitiveWords(content);
         boolean isFiltered = !sensitiveWords.isEmpty();
 
-        // 1. 先将消息持久化到数据库（无论对方是否在线）
-        try {
-            ChatMessage dbMsg = new ChatMessage();
-            dbMsg.setMessageId(messageId);
-            dbMsg.setSenderId(senderId);
-            dbMsg.setReceiverId(receiverId);
-            dbMsg.setChatType(chatType != null ? chatType : "friend");
-            dbMsg.setContentType(contentType != null ? contentType : "text");
-            dbMsg.setContent(filteredContent);
-            dbMsg.setOriginalContent(content);
-            dbMsg.setStatus("sent");
-            dbMsg.setDeliveredTime(LocalDateTime.now());
-            dbMsg.setIsFiltered(isFiltered);
-            dbMsg.setFilteredWords(isFiltered ? String.join(",", sensitiveWords) : null);
-            socialMapper.insertChatMessage(dbMsg);
-        } catch (Exception e) {
-            log.error("持久化消息到数据库失败 messageId:{}", messageId, e);
-        }
-
-        // 构建要发送的消息
+        // 构建要发送的消息体
         Map<String, Object> messageToSend = new HashMap<>();
         messageToSend.put("type", "message");
         messageToSend.put("senderId", senderId);
@@ -231,32 +333,80 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         }
         messageToSend.put("timestamp", timestamp != null ? timestamp : System.currentTimeMillis());
 
-        // 获取发送者信息
         Map<String, Object> senderInfo = getUserSimpleInfo(senderId);
-        messageToSend.put("senderName", senderInfo.get("nickname"));
+        messageToSend.put("senderName", senderInfo.get("username"));
         messageToSend.put("senderAvatar", senderInfo.get("avatar"));
         messageToSend.put("senderAvatarFrame", senderInfo.get("avatarFrame"));
 
-        // 尝试发送给接收者（如果在线）
+        // 转发 extraData（表情包/收藏/文件等附加数据）
+        Object extraData = payload.get("extraData");
+        if (extraData != null) {
+            messageToSend.put("extraData", extraData);
+        }
+
+        // 1. 先持久化到数据库（消息可靠性保障的核心）
+        boolean persisted = false;
+        try {
+            ChatMessage dbMsg = new ChatMessage();
+            dbMsg.setMessageId(messageId);
+            dbMsg.setSenderId(senderId);
+            dbMsg.setReceiverId(receiverId);
+            dbMsg.setChatType(chatType != null ? chatType : "friend");
+            dbMsg.setContentType(contentType != null ? contentType : "text");
+            dbMsg.setContent(filteredContent);
+            dbMsg.setOriginalContent(content);
+            dbMsg.setStatus("sent");
+            dbMsg.setDeliveredTime(LocalDateTime.now());
+            dbMsg.setIsFiltered(isFiltered);
+            dbMsg.setFilteredWords(isFiltered ? String.join(",", sensitiveWords) : null);
+            // 持久化 extraData（表情包、收藏、文件等附加数据）
+            if (extraData != null) {
+                dbMsg.setExtraData(objectMapper.writeValueAsString(extraData));
+            }
+            socialMapper.insertChatMessage(dbMsg);
+            persisted = true;
+            // 清除双方的聊天历史缓存，确保重新加载时包含新消息
+            cacheService.evictChatHistoryCache(senderId, receiverId);
+            cacheService.evictChatHistoryCache(receiverId, senderId);
+        } catch (DuplicateKeyException e) {
+            log.warn("消息重复（messageId:{}），跳过持久化但继续投递", messageId);
+            persisted = true; // 已存在即视为已持久化
+        } catch (Exception e) {
+            log.error("持久化消息到数据库失败 messageId:{}, senderId:{}, receiverId:{}", messageId, senderId, receiverId, e);
+        }
+
+        if (!persisted) {
+            // DB 失败 → 降级：存入离线队列，不直接投递（防止接收者看到消息后刷新丢失）
+            log.warn("消息持久化失败，降级到离线队列 messageId:{}", messageId);
+            ChatMessageDTO fallback = objectMapper.convertValue(messageToSend, ChatMessageDTO.class);
+            offlineMessageService.saveOfflineMessage(receiverId, fallback);
+            // 通知发送者：消息发送中，稍后重试
+            Map<String, Object> pendingNotice = new HashMap<>();
+            pendingNotice.put("type", "receipt");
+            pendingNotice.put("messageId", messageId);
+            pendingNotice.put("status", "pending");
+            pendingNotice.put("timestamp", System.currentTimeMillis());
+            WebSocketSession senderSession = onlineSessions.get(senderId);
+            if (senderSession != null && senderSession.isOpen()) {
+                senderSession.sendMessage(new TextMessage(objectMapper.writeValueAsString(pendingNotice)));
+            }
+            return;
+        }
+
+        // 2. 投递给接收者
         WebSocketSession receiverSession = onlineSessions.get(receiverId);
         if (receiverSession != null && receiverSession.isOpen()) {
             receiverSession.sendMessage(new TextMessage(objectMapper.writeValueAsString(messageToSend)));
             log.info("实时消息已发送: {} -> {}", senderId, receiverId);
-
-            // 发送已送达回执给发送者
             sendDeliveryReceipt(senderId, messageId, "delivered");
         } else {
             log.info("接收者 {} 不在线，消息将作为离线消息", receiverId);
-            // 缓存离线消息到 Redis（用于用户上线后快速推送）
             cacheOfflineMessage(receiverId, messageToSend);
-
-            // 通知发送者对方不在线
             Map<String, Object> offlineNotice = new HashMap<>();
             offlineNotice.put("type", "offline");
             offlineNotice.put("receiverId", receiverId);
             offlineNotice.put("messageId", messageId);
             offlineNotice.put("timestamp", System.currentTimeMillis());
-
             WebSocketSession senderSession = onlineSessions.get(senderId);
             if (senderSession != null && senderSession.isOpen()) {
                 senderSession.sendMessage(new TextMessage(objectMapper.writeValueAsString(offlineNotice)));
@@ -497,6 +647,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             Result<UserSimpleDTO> userResult = socialService.getUserDetail(userId, userId);
             if (userResult.getCode() == 0 && userResult.getData() != null) {
                 UserSimpleDTO user = userResult.getData();
+                info.put("username", user.getUsername());
                 info.put("nickname", user.getNickname());
                 info.put("avatar", user.getAvatar());
                 info.put("avatarFrame", user.getAvatarFrame());
@@ -554,6 +705,72 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     }
 
     /**
+     * 强制踢出用户（封禁时调用）
+     * @param userId 用户ID
+     * @param reason 踢出原因
+     */
+    public void kickUser(Integer userId, String reason) {
+        try {
+            Map<String, Object> kickMsg = new HashMap<>();
+            kickMsg.put("type", "kicked");
+            kickMsg.put("reason", reason != null ? reason : "您的账号已被限制");
+            kickMsg.put("timestamp", System.currentTimeMillis());
+            String kickJson = objectMapper.writeValueAsString(kickMsg);
+
+            Map<String, WebSocketSession> sessions = userSessions.get(userId);
+            if (sessions != null) {
+                for (WebSocketSession session : sessions.values()) {
+                    try {
+                        if (session.isOpen()) {
+                            session.sendMessage(new TextMessage(kickJson));
+                            session.close(CloseStatus.NORMAL);
+                        }
+                    } catch (Exception e) {
+                        log.error("关闭用户 {} 的WebSocket连接失败", userId, e);
+                    }
+                }
+                userSessions.remove(userId);
+            }
+            onlineSessions.remove(userId);
+            lastHeartbeat.remove(userId);
+            userMapper.updateUserOnlineStatus(userId, "offline");
+            broadcastUserStatus(userId, "offline");
+            broadcastOnlineCount();
+            log.info("已踢出用户 {}：{}", userId, reason);
+        } catch (Exception e) {
+            log.error("踢出用户 {} 失败", userId, e);
+        }
+    }
+
+    /**
+     * 检查用户是否被禁言或封禁，返回 null 表示正常，否则返回错误消息
+     */
+    private String checkUserMessagePermission(Integer userId) {
+        try {
+            var user = userMapper.findUserById(userId);
+            if (user == null) return "用户不存在";
+            if ("banned".equals(user.getStatus())) {
+                return "您的账号已被封禁，无法发送消息";
+            }
+            if ("muted".equals(user.getStatus())) {
+                return "您已被禁言，无法发送消息";
+            }
+            // 同时检查 UserSetting 中的禁言到期时间
+            var setting = userSettingMapper.selectByUserId(userId);
+            if (setting != null && "muted".equals(setting.getMuteStatus())) {
+                if (setting.getMuteEndTime() == null
+                        || setting.getMuteEndTime().isAfter(java.time.LocalDateTime.now())) {
+                    return "您已被禁言，无法发送消息";
+                }
+            }
+            return null; // 正常
+        } catch (Exception e) {
+            log.error("检查用户消息权限失败 userId:{}", userId, e);
+            return null; // 异常时放行，避免误伤
+        }
+    }
+
+    /**
      * 处理群聊消息
      */
     private void handleGroupMessage(Integer senderId, Map<String, Object> payload) throws Exception {
@@ -564,6 +781,22 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
         @SuppressWarnings("unchecked")
         Map<String, Object> extraData = (Map<String, Object>) payload.get("extraData");
+
+        // 检查用户状态（封禁/禁言）
+        String permissionError = checkUserMessagePermission(senderId);
+        if (permissionError != null) {
+            Map<String, Object> errorMsg = new HashMap<>();
+            errorMsg.put("type", "error");
+            errorMsg.put("message", permissionError);
+            WebSocketSession senderSession = onlineSessions.get(senderId);
+            if (senderSession != null && senderSession.isOpen()) {
+                senderSession.sendMessage(new TextMessage(objectMapper.writeValueAsString(errorMsg)));
+            }
+            if (permissionError.contains("封禁")) {
+                kickUser(senderId, permissionError);
+            }
+            return;
+        }
 
         // Persist and validate via service（含敏感词过滤）
         var result = groupChatService.sendGroupMessage(senderId, groupId, content, contentType, messageId, extraData);
@@ -597,7 +830,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         // Get sender info (prefer group-specific nickname)
         Map<String, Object> senderInfo = getUserSimpleInfo(senderId);
         String groupNickname = getGroupNickname(senderId, groupId);
-        messageToSend.put("senderName", groupNickname != null ? groupNickname : senderInfo.get("nickname"));
+        messageToSend.put("senderName", groupNickname != null ? groupNickname : senderInfo.get("username"));
         messageToSend.put("senderAvatar", senderInfo.get("avatar"));
         messageToSend.put("senderAvatarFrame", senderInfo.get("avatarFrame"));
 
@@ -632,11 +865,32 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         String content = (String) payload.get("content");
         String contentType = (String) payload.get("contentType");
         String messageId = (String) payload.get("messageId");
+        String status = (String) payload.get("status");
         @SuppressWarnings("unchecked")
         Map<String, Object> extraData = (Map<String, Object>) payload.get("extraData");
         boolean broadcastOnly = Boolean.TRUE.equals(payload.get("_broadcastOnly"));
+        // withdrawn / deleted 消息仅广播状态变更，不持久化
+        if ("withdrawn".equals(status) || "deleted".equals(status)) {
+            broadcastOnly = true;
+        }
 
         if (!broadcastOnly) {
+            // 检查用户状态（封禁/禁言）
+            String permissionError = checkUserMessagePermission(senderId);
+            if (permissionError != null) {
+                Map<String, Object> errorMsg = new HashMap<>();
+                errorMsg.put("type", "error");
+                errorMsg.put("message", permissionError);
+                WebSocketSession senderSession = onlineSessions.get(senderId);
+                if (senderSession != null && senderSession.isOpen()) {
+                    senderSession.sendMessage(new TextMessage(objectMapper.writeValueAsString(errorMsg)));
+                }
+                if (permissionError.contains("封禁")) {
+                    kickUser(senderId, permissionError);
+                }
+                return;
+            }
+
             if (!rateLimitService.checkWorldChatRate(senderId)) {
                 Map<String, Object> errorMsg = new HashMap<>();
                 errorMsg.put("type", "error");
@@ -670,10 +924,11 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         broadcastMsg.put("content", content);
         broadcastMsg.put("contentType", contentType != null ? contentType : "text");
         broadcastMsg.put("extraData", extraData);
+        broadcastMsg.put("status", status);
         broadcastMsg.put("timestamp", System.currentTimeMillis());
 
         Map<String, Object> senderInfo = getUserSimpleInfo(senderId);
-        broadcastMsg.put("senderName", senderInfo.get("nickname"));
+        broadcastMsg.put("senderName", senderInfo.get("username"));
         broadcastMsg.put("senderAvatar", senderInfo.get("avatar"));
         broadcastMsg.put("senderAvatarFrame", senderInfo.get("avatarFrame"));
 
@@ -722,6 +977,41 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
                     log.error("发送群已读回执给用户 {} 失败", memberId, e);
                 }
             }
+        }
+    }
+
+    /**
+     * 向群内所有在线成员广播群事件（如解散、信息更新等）
+     */
+    public void broadcastGroupEvent(String groupId, String eventType, Integer operatorId, Map<String, Object> extraData) {
+        try {
+            Map<String, Object> eventMsg = new HashMap<>();
+            eventMsg.put("type", "group_event");
+            eventMsg.put("groupId", groupId);
+            eventMsg.put("eventType", eventType);
+            eventMsg.put("operatorId", operatorId);
+            eventMsg.put("timestamp", System.currentTimeMillis());
+            if (extraData != null) {
+                eventMsg.putAll(extraData);
+            }
+            String eventJson = objectMapper.writeValueAsString(eventMsg);
+
+            List<Integer> memberIds = groupMemberMapper.selectMemberIdsByGroup(groupId);
+            if (memberIds != null) {
+                for (Integer memberId : memberIds) {
+                    WebSocketSession memberSession = onlineSessions.get(memberId);
+                    if (memberSession != null && memberSession.isOpen()) {
+                        try {
+                            memberSession.sendMessage(new TextMessage(eventJson));
+                        } catch (Exception e) {
+                            log.error("广播群事件给用户 {} 失败", memberId, e);
+                        }
+                    }
+                }
+            }
+            log.info("群事件已广播: groupId={}, eventType={}, 成员数={}", groupId, eventType, memberIds != null ? memberIds.size() : 0);
+        } catch (Exception e) {
+            log.error("广播群事件失败 groupId:{} eventType:{}", groupId, eventType, e);
         }
     }
 

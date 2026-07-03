@@ -149,7 +149,7 @@ public class ExpServiceImpl implements ExpService {
         } catch (Exception e) {
             log.error("增加经验失败", e);
             result.put("success", false);
-            result.put("message", "增加经验失败: " + e.getMessage());
+            result.put("message", "增加经验失败，请稍后重试");
         }
 
         return result;
@@ -335,7 +335,7 @@ public class ExpServiceImpl implements ExpService {
         } catch (Exception e) {
             log.error("处理升级失败", e);
             result.put("success", false);
-            result.put("message", "处理升级失败: " + e.getMessage());
+            result.put("message", "处理升级失败，请稍后重试");
         }
 
         return result;

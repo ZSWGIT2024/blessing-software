@@ -1,10 +1,12 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useTokenStore } from '@/stores/token'
+import { useRoomStore } from '@/stores/room'
 import request from '@/utils/requests'
 import websocketService from '@/utils/websocket'
 import { getCurrentFrame } from '@/api/avatarFrame'
 import * as socialApi from '@/api/socialApi'
+import { ElMessage } from 'element-plus'
 
 
 export const useUserInfoStore = defineStore('userInfo', () => {
@@ -33,8 +35,25 @@ export const useUserInfoStore = defineStore('userInfo', () => {
     // ========== 新增：WebSocket 相关状态 ==========
     const wsConnected = ref(false)
     const worldMessages = ref([])
+    const worldHistoryLoaded = ref(false)  // 防止切 tab 重建组件时重复加载历史
+    const wsHandlersRegistered = ref(false)  // 防止重复注册 WebSocket handler
     const typingUsers = ref({}) // { userId: timestamp }
     const messageQueue = ref([]) // 离线消息队列
+
+    // ========== 新增：用户封禁/禁言状态 ==========
+    const userMuteStatus = ref('none')   // 'none' | 'muted'
+    const userMuteReason = ref('')       // 禁言原因
+    const userMuteEndTime = ref(null)    // 禁言到期时间
+    const userBanStatus = ref('none')    // 'none' | 'banned'
+    const isMuted = computed(() => {
+        // 优先检查 user.status
+        if (currentUser.value?.status === 'muted') return true
+        return userMuteStatus.value === 'muted'
+    })
+    const isBanned = computed(() => {
+        if (currentUser.value?.status === 'banned') return true
+        return userBanStatus.value === 'banned'
+    })
 
     // ========== 新增：初始化 WebSocket ==========
     const initWebSocket = (userId, token) => {
@@ -42,6 +61,9 @@ export const useUserInfoStore = defineStore('userInfo', () => {
 
         try {
             websocketService.connect(userId, token)
+
+            // 防止重复注册 handler（每次调用 initWebSocket 会创建新的箭头函数引用，导致 Set 中累积多个相同逻辑的 handler）
+            if (wsHandlersRegistered.value) return
 
             websocketService.onStatusChange((status) => {
                 wsConnected.value = status === 'connected'
@@ -74,34 +96,70 @@ export const useUserInfoStore = defineStore('userInfo', () => {
                 handleTypingStatus(userId, isTyping)
             })
 
-            // 监听群消息 — 委托给 roomStore
+            // 监听群消息 — 委托给 roomStore（静态导入，同步处理）
+            const roomStore = useRoomStore()
             websocketService.on('groupMessage', (msg) => {
-                import('@/stores/room').then(mod => {
-                    mod.useRoomStore().handleGroupMessage(msg)
-                }).catch(() => {})
+                roomStore.handleGroupMessage(msg)
             })
 
             // 监听群事件
             websocketService.on('groupEvent', (event) => {
-                import('@/stores/room').then(mod => {
-                    mod.useRoomStore().handleGroupEvent(event)
-                }).catch(() => {})
+                roomStore.handleGroupEvent(event)
             })
 
             // 监听群已读回执
             websocketService.on('groupRead', (data) => {
-                import('@/stores/room').then(mod => {
-                    mod.useRoomStore().handleGroupRead(data)
-                }).catch(() => {})
+                roomStore.handleGroupRead(data)
             })
 
             // 监听世界消息
             websocketService.on('worldMessage', (msg) => {
                 handleWorldMessage(msg)
             })
+
+            // 监听被踢出消息（封禁导致强制下线）
+            websocketService.on('kicked', (data) => {
+                console.warn('账号已被限制，强制下线:', data.reason)
+                ElMessage.error(data.reason || '您的账号已被限制，即将退出登录')
+                // 延迟执行登出，让用户看到提示
+                setTimeout(() => logout(), 2000)
+            })
+
+            // 监听服务端错误消息
+            websocketService.on('serverError', (data) => {
+                ElMessage.error(data.message || '操作失败')
+            })
+
+            wsHandlersRegistered.value = true
         } catch (error) {
             console.error('WebSocket初始化失败，将使用HTTP模式', error)
             wsConnected.value = false
+        }
+    }
+
+    // 更新最近聊天列表（新消息到达时）
+    const updateRecentChats = (message) => {
+        const chats = socialInfo.value.recentChats
+        const idx = chats.findIndex(c => c.relatedUserId === message.senderId)
+        if (idx !== -1) {
+            const chat = { ...chats[idx] }
+            chat.lastMessage = message.content
+            chat.lastTime = message.createTime || new Date().toISOString()
+            if (activeChat.value && activeChat.value.userId === message.senderId) {
+                chat.unreadCount = 0
+            } else {
+                chat.unreadCount = (chat.unreadCount || 0) + 1
+            }
+            chats[idx] = chat
+        } else {
+            chats.unshift({
+                relatedUserId: message.senderId,
+                username: message.senderName,
+                avatar: message.senderAvatar,
+                lastMessage: message.content,
+                lastTime: message.createTime || new Date().toISOString(),
+                unreadCount: 1
+            })
         }
     }
 
@@ -172,6 +230,20 @@ export const useUserInfoStore = defineStore('userInfo', () => {
 
     // ========== 新增：处理世界消息 ==========
     const handleWorldMessage = (msg) => {
+        // 处理撤回事件
+        if (msg.status === 'withdrawn' && msg.messageId) {
+            const idx = worldMessages.value.findIndex(m => m.messageId === msg.messageId)
+            if (idx !== -1) {
+                worldMessages.value[idx].status = 'withdrawn'
+                worldMessages.value[idx].content = '【消息已撤回】'
+            }
+            return
+        }
+        // 处理删除事件
+        if (msg.status === 'deleted' && msg.messageId) {
+            worldMessages.value = worldMessages.value.filter(m => m.messageId !== msg.messageId)
+            return
+        }
         // 按 messageId 去重（避免上传文件后出现重复消息）
         if (msg.messageId) {
             const idx = worldMessages.value.findIndex(m => m.messageId === msg.messageId)
@@ -506,6 +578,9 @@ const adminRole = ref(false)//是否管理员
         tokenStore.removeToken()
         clearLocalStorage()
         removeInfo()
+        worldHistoryLoaded.value = false
+        wsHandlersRegistered.value = false
+        worldMessages.value = []
         initUserData()
         return Promise.resolve()
     }
@@ -538,6 +613,17 @@ const adminRole = ref(false)//是否管理员
                 if (data.id && tokenStore.accessToken) {
                     initWebSocket(data.id, tokenStore.accessToken)
                 }
+
+                // 获取用户禁言/封禁状态
+                try {
+                    const settingRes = await request.get(`/user/setting/privacy/${data.id}`)
+                    if (settingRes?.code === 0 && settingRes.data) {
+                        userMuteStatus.value = settingRes.data.muteStatus || 'none'
+                        userMuteReason.value = settingRes.data.muteReason || ''
+                        userMuteEndTime.value = settingRes.data.muteEndTime || null
+                        userBanStatus.value = settingRes.data.banStatus || 'none'
+                    }
+                } catch { /* 静默失败 */ }
 
                 if ('Notification' in window && Notification.permission === 'default') {
                     Notification.requestPermission()
@@ -655,7 +741,9 @@ const adminRole = ref(false)//是否管理员
 
 
     function markMessageAsRead(chatId, messageId) {
-        const message = this.chats[chatId]?.find(m => m.id === messageId)
+        const msgs = chats.value[chatId]
+        if (!msgs) return
+        const message = msgs.find(m => m.messageId === messageId)
         if (message) {
             message.read = true
         }
@@ -705,6 +793,16 @@ const adminRole = ref(false)//是否管理员
         typingUsers,
         messageQueue,
         worldMessages,
+        worldHistoryLoaded,
+        wsHandlersRegistered,
+
+        // 用户状态
+        userMuteStatus,
+        userMuteReason,
+        userMuteEndTime,
+        userBanStatus,
+        isMuted,
+        isBanned,
 
         // 社交计算属性
         onlineFriends,

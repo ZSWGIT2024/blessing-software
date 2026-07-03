@@ -254,4 +254,10 @@ public interface ChatGroupMemberMapper {
     /** 获取用户所在的所有群ID列表 */
     @Select("SELECT group_id FROM chat_group_member WHERE user_id = #{userId} AND leave_time IS NULL")
     List<String> selectGroupIdsByMember(@Param("userId") Integer userId);
+
+    /**
+     * 删除群下所有成员记录（物理删除，管理员永久删除群时使用）
+     */
+    @Delete("DELETE FROM chat_group_member WHERE group_id = #{groupId}")
+    int deleteByGroupId(@Param("groupId") String groupId);
 }

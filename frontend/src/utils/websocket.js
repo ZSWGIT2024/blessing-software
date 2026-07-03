@@ -27,6 +27,7 @@ class WebSocketService {
         this.userId = userId
         this.token = token
         this.isConnecting = true
+        this.maxReconnectAttempts = 10  // 重置（封禁踢出后会置0）
 
         // 构建 WebSocket URL - 自动适配当前域名和协议（ws/wss）
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -84,13 +85,10 @@ class WebSocketService {
 
         switch (type) {
             case 'message':
-                // 新消息
+                // 新消息 - 传递所有字段，避免丢失 contentType / senderName / avatar / extraData 等
                 this.notifyMessageHandlers('newMessage', {
-                    messageId,
-                    senderId,
-                    receiverId,
-                    content,
-                    createTime: timestamp,
+                    ...data,
+                    createTime: timestamp || data.createTime,
                     status: 'sent'
                 })
                 break
@@ -150,6 +148,7 @@ class WebSocketService {
                     content: data.content,
                     contentType: data.contentType,
                     extraData: data.extraData,
+                    status: data.status,
                     createTime: data.timestamp
                 })
                 break
@@ -174,9 +173,26 @@ class WebSocketService {
                 })
                 break
 
+            case 'kicked':
+                // 被管理员踢出（封禁导致强制下线）
+                console.warn('已被强制下线:', data.reason)
+                this.notifyMessageHandlers('kicked', {
+                    reason: data.reason || '您的账号已被限制'
+                })
+                // 断开连接并不再重连
+                this.maxReconnectAttempts = 0
+                this.disconnect()
+                break
+
+            case 'error':
+                // 服务端错误消息（如禁言提示）
+                this.notifyMessageHandlers('serverError', {
+                    message: data.message || '操作失败'
+                })
+                break
+
             case 'pong':
                 // 心跳响应
-                console.log('收到心跳响应')
                 break
 
             default:
@@ -330,6 +346,11 @@ class WebSocketService {
                 this.connect(this.userId, this.token)
             }
         }, this.reconnectInterval * this.reconnectAttempts)
+    }
+
+    // 外部更新 token（token 刷新后调用）
+    updateToken(newToken) {
+        if (newToken) this.token = newToken
     }
 
     // 检查连接状态

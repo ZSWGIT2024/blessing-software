@@ -5,10 +5,13 @@ import com.itheima.dto.*;
 import com.itheima.exception.BusinessException;
 import com.itheima.mapper.UserMapper;
 import com.itheima.mapper.UserProfileRewardMapper;
+import com.itheima.mapper.UserSettingMapper;
 import com.itheima.pojo.LoginRecord;
 import com.itheima.pojo.User;
 import com.itheima.pojo.UserProfileReward;
+import com.itheima.pojo.UserSetting;
 import com.itheima.service.AuthService;
+import com.itheima.service.AvatarFrameService;
 import com.itheima.service.ExpService;
 import com.itheima.service.LoginRecordService;
 import com.itheima.service.UserService;
@@ -36,8 +39,10 @@ public class AuthServiceImpl implements AuthService {
     private final LoginSecurityService loginSecurityService;
     private final LoginRecordService loginRecordService;
     private final AsyncTaskService asyncTaskService;
+    private final AvatarFrameService avatarFrameService;
     private final ExpService expService;
     private final UserMapper userMapper;
+    private final UserSettingMapper userSettingMapper;
     private final UserProfileRewardMapper userProfileRewardMapper;
     private final IpLocationUtil ipLocationUtil;
     private final AdvancedIpLocationUtil advancedIpLocationUtil;
@@ -101,7 +106,7 @@ public class AuthServiceImpl implements AuthService {
         registerData.put("registerIp", clientIp);
         registerData.put("registerLocation", registerLocation);
         asyncTaskService.recordRegisterEvent(newUser.getId(), registerData);
-        asyncTaskService.unlockDefaultFrames(newUser.getId());
+        avatarFrameService.initDefaultFrameForNewUser(newUser.getId());
 
         return RegisterResult.builder()
                 .id(newUser.getId())
@@ -157,16 +162,18 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // 4. 检查用户状态
-        if (!UserConstant.STATUS_ACTIVE.equals(loginUser.getStatus())) {
-            asyncTaskService.saveLoginRecord(buildLoginRecord(loginUser.getId(), loginUser.getUsername(),
-                    identifier, "password", clientIp, null, userAgent, browser, os, "fail", "账号已被封禁"));
-            throw new BusinessException("账号已被封禁");
-        }
         if (UserConstant.STATUS_DELETED.equals(loginUser.getStatus())) {
             asyncTaskService.saveLoginRecord(buildLoginRecord(loginUser.getId(), loginUser.getUsername(),
                     identifier, "password", clientIp, null, userAgent, browser, os, "fail", "账号已被注销"));
             throw new BusinessException("账号已被注销，如需恢复可联系管理员");
         }
+        if (UserConstant.STATUS_BANNED.equals(loginUser.getStatus())) {
+            String banMsg = buildBanMessage(loginUser.getId());
+            asyncTaskService.saveLoginRecord(buildLoginRecord(loginUser.getId(), loginUser.getUsername(),
+                    identifier, "password", clientIp, null, userAgent, browser, os, "fail", banMsg));
+            throw new BusinessException(banMsg);
+        }
+        // 禁言用户可以登录，仅限制发言
 
         // 5. 密码验证
         if (!verifyPassword(password, loginUser)) {
@@ -264,16 +271,18 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // 5. 检查用户状态
-        if (!UserConstant.STATUS_ACTIVE.equals(loginUser.getStatus())) {
-            asyncTaskService.saveLoginRecord(buildLoginRecord(loginUser.getId(), loginUser.getUsername(),
-                    identifier, "code", clientIp, null, userAgent, browser, os, "fail", "账号已被封禁"));
-            throw new BusinessException("账号已被封禁");
-        }
         if (UserConstant.STATUS_DELETED.equals(loginUser.getStatus())) {
             asyncTaskService.saveLoginRecord(buildLoginRecord(loginUser.getId(), loginUser.getUsername(),
                     identifier, "code", clientIp, null, userAgent, browser, os, "fail", "账号已被注销"));
             throw new BusinessException("账号已被注销，如需恢复可联系管理员");
         }
+        if (UserConstant.STATUS_BANNED.equals(loginUser.getStatus())) {
+            String banMsg = buildBanMessage(loginUser.getId());
+            asyncTaskService.saveLoginRecord(buildLoginRecord(loginUser.getId(), loginUser.getUsername(),
+                    identifier, "code", clientIp, null, userAgent, browser, os, "fail", banMsg));
+            throw new BusinessException(banMsg);
+        }
+        // 禁言用户可以登录，仅限制发言
 
         // 6. 获取位置，更新登录信息
         String location = getFormattedLocation(clientIp);
@@ -341,6 +350,8 @@ public class AuthServiceImpl implements AuthService {
         }
 
         log.info("验证码已生成并提交异步发送: target={}, type={}", maskAccount(target), type);
+        // ====== 临时调试：打印验证码到日志，测试完成后请删除此行 ======
+//        log.info("【临时调试-验证码】code={}  target={}  type={}", code, maskAccount(target), type);
     }
 
     // ==================== 重置密码 ====================
@@ -370,10 +381,10 @@ public class AuthServiceImpl implements AuthService {
         verifyCode(phone, "reset", code);
 
         // 4. 检查新旧密码是否相同
-        User user = userService.findByPhone(phone);
-        if (BCryptUtil.matches(newPwd, user.getPassword())) {
-            throw new BusinessException("新密码不能和旧密码相同");
-        }
+//        User user = userService.findByPhone(phone);
+//        if (BCryptUtil.matches(newPwd, user.getPassword())) {
+//            throw new BusinessException("新密码不能和旧密码相同");
+//        }
 
         // 5. 更新密码
         userService.updatePwd(newPwd);
@@ -566,7 +577,11 @@ public class AuthServiceImpl implements AuthService {
         int expAwarded = UserConstant.ExpAction.getBaseExp(UserConstant.ExpAction.COMPLETE_PROFILE);
 
         // 发放经验（同步写入DB，写入user_exp_record表；expService内部已同步增加电力）
-        expService.addExperience(userId, UserConstant.ExpAction.COMPLETE_PROFILE, "完善资料奖励");
+        Map<String, Object> expResult = expService.addExperience(userId, UserConstant.ExpAction.COMPLETE_PROFILE, "完善资料奖励");
+        if (!Boolean.TRUE.equals(expResult.get("success"))) {
+            log.error("完善资料奖励发放失败: userId={}, result={}", userId, expResult);
+            throw new BusinessException("奖励发放失败，请稍后重试");
+        }
 
         // 写入user_profile_reward表（持久化领取记录；表未创建则跳过）
         try {
@@ -607,6 +622,28 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public Map<String, Object> refreshToken(String refreshToken) {
+        // 刷新前检查用户是否被封禁或注销
+        try {
+            Map<String, Object> oldClaims = jwtTokenService.parseToken(refreshToken);
+            Integer userId = (Integer) oldClaims.get("id");
+            if (userId != null) {
+                User user = userService.findUserById(userId);
+                if (user == null) throw new BusinessException("用户不存在，请重新登录");
+                if (UserConstant.STATUS_BANNED.equals(user.getStatus())) {
+                    jwtTokenService.revokeRefreshToken(userId);
+                    throw new BusinessException(buildBanMessage(userId));
+                }
+                if (UserConstant.STATUS_DELETED.equals(user.getStatus())) {
+                    jwtTokenService.revokeRefreshToken(userId);
+                    throw new BusinessException("账号已被注销，如需恢复可联系管理员");
+                }
+            }
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("刷新Token时检查用户状态失败", e);
+        }
+
         String newAccessToken = jwtTokenService.refreshAccessToken(refreshToken);
         if (newAccessToken == null) {
             throw new BusinessException("登录已过期，正在尝试重新登录，请稍等...");
@@ -773,6 +810,29 @@ public class AuthServiceImpl implements AuthService {
         Long tokenVersion = jwtTokenService.getTokenVersion(user.getId());
         claims.put("version", tokenVersion.intValue());
         return claims;
+    }
+
+    /**
+     * 构建封禁提示信息（含到期时间和原因）
+     */
+    private String buildBanMessage(Integer userId) {
+        try {
+            UserSetting setting = userSettingMapper.selectByUserId(userId);
+            if (setting != null && "banned".equals(setting.getBanStatus())) {
+                StringBuilder sb = new StringBuilder("账号已被封禁");
+                if (setting.getBanReason() != null && !setting.getBanReason().isBlank()) {
+                    sb.append("，原因：").append(setting.getBanReason());
+                }
+                if (setting.getBanEndTime() != null) {
+                    sb.append("，解封时间：").append(setting.getBanEndTime()
+                            .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
+                } else {
+                    sb.append("（永久封禁）");
+                }
+                return sb.toString();
+            }
+        } catch (Exception ignored) {}
+        return "账号已被封禁";
     }
 
     /**

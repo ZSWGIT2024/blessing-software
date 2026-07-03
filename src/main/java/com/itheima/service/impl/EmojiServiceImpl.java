@@ -2,6 +2,7 @@
 package com.itheima.service.impl;
 
 import com.itheima.dto.*;
+import com.itheima.exception.BusinessException;
 import com.itheima.pojo.*;
 import com.itheima.mapper.EmojiMapper;
 import com.itheima.service.EmojiService;
@@ -986,7 +987,7 @@ public class EmojiServiceImpl implements EmojiService {
     public EmojiPackDTO createEmojiPack(EmojiPackDTO emojiPackDTO) {
         // 参数校验
         if (emojiPackDTO.getPackName() == null || emojiPackDTO.getPackName().trim().isEmpty()) {
-            throw new RuntimeException("表情包名称不能为空");
+            throw new BusinessException("表情包名称不能为空");
         }
 
         EmojiPack emojiPack = new EmojiPack();
@@ -1010,7 +1011,7 @@ public class EmojiServiceImpl implements EmojiService {
         // 检查表情包是否存在
         EmojiPack existingPack = emojiMapper.selectPackById(emojiPackDTO.getId());
         if (existingPack == null) {
-            throw new RuntimeException("表情包不存在");
+            throw new BusinessException("表情包不存在");
         }
 
         EmojiPack emojiPack = new EmojiPack();
@@ -1029,7 +1030,7 @@ public class EmojiServiceImpl implements EmojiService {
         // 检查表情包是否存在
         EmojiPack pack = emojiMapper.selectPackById(packId);
         if (pack == null) {
-            throw new RuntimeException("表情包不存在");
+            throw new BusinessException("表情包不存在");
         }
 
         // 软删除或硬删除，这里使用硬删除
@@ -1042,17 +1043,17 @@ public class EmojiServiceImpl implements EmojiService {
         try {
             // 1. 文件校验
             if (file.isEmpty()) {
-                throw new RuntimeException("文件不能为空");
+                throw new BusinessException("文件不能为空");
             }
 
             if (file.getSize() > maxImageSize) {
-                throw new RuntimeException("图片大小不能超过 " + (maxImageSize / 1024 / 1024) + "MB");
+                throw new BusinessException("图片大小不能超过 " + (maxImageSize / 1024 / 1024) + "MB");
             }
 
             // 2. 校验文件类型
             String contentType = file.getContentType();
             if (contentType == null || !contentType.startsWith("image/")) {
-                throw new RuntimeException("请上传图片文件");
+                throw new BusinessException("请上传图片文件");
             }
 
             // 3. 生成OSS路径
@@ -1073,7 +1074,7 @@ public class EmojiServiceImpl implements EmojiService {
 
         } catch (IOException e) {
             log.error("表情包封面上传失败", e);
-            throw new RuntimeException("封面上传失败: " + e.getMessage());
+            throw new BusinessException("封面上传失败，请稍后重试");
         }
     }
 
@@ -1083,11 +1084,11 @@ public class EmojiServiceImpl implements EmojiService {
         // 1. 检查表情包是否存在
         EmojiPack pack = emojiMapper.selectPackById(packId);
         if (pack == null) {
-            throw new RuntimeException("表情包不存在");
+            throw new BusinessException("表情包不存在");
         }
 
         if (files == null || files.isEmpty()) {
-            throw new RuntimeException("请选择要上传的图片");
+            throw new BusinessException("请选择要上传的图片");
         }
 
         List<EmojiPackItemDTO> result = new ArrayList<>();
@@ -1100,12 +1101,12 @@ public class EmojiServiceImpl implements EmojiService {
                 if (file.isEmpty()) continue;
 
                 if (file.getSize() > maxImageSize) {
-                    throw new RuntimeException("图片大小不能超过 " + (maxImageSize / 1024 / 1024) + "MB");
+                    throw new BusinessException("图片大小不能超过 " + (maxImageSize / 1024 / 1024) + "MB");
                 }
 
                 String contentType = file.getContentType();
                 if (contentType == null || !contentType.startsWith("image/")) {
-                    throw new RuntimeException("请上传图片文件");
+                    throw new BusinessException("请上传图片文件");
                 }
 
                 // 生成OSS路径
@@ -1151,7 +1152,7 @@ public class EmojiServiceImpl implements EmojiService {
 
         } catch (IOException e) {
             log.error("表情包图片上传失败", e);
-            throw new RuntimeException("图片上传失败: " + e.getMessage());
+            throw new BusinessException("图片上传失败，请稍后重试");
         }
     }
 
@@ -1160,7 +1161,7 @@ public class EmojiServiceImpl implements EmojiService {
     public void updatePackItem(EmojiPackItemDTO itemDTO) {
         EmojiPackItem item = emojiMapper.selectPackItemById(itemDTO.getId());
         if (item == null) {
-            throw new RuntimeException("表情包图片不存在");
+            throw new BusinessException("表情包图片不存在");
         }
 
         EmojiPackItem updateItem = new EmojiPackItem();
@@ -1176,7 +1177,7 @@ public class EmojiServiceImpl implements EmojiService {
     public void deletePackItem(Long itemId) {
         EmojiPackItem item = emojiMapper.selectPackItemById(itemId);
         if (item == null) {
-            throw new RuntimeException("表情包图片不存在");
+            throw new BusinessException("表情包图片不存在");
         }
 
         emojiMapper.deletePackItem(itemId);
@@ -1261,23 +1262,23 @@ public class EmojiServiceImpl implements EmojiService {
 
         if (type == 1) {
             if (emojiCode == null || emojiCode.isEmpty()) {
-                throw new RuntimeException("Emoji代码不能为空");
+                throw new BusinessException("Emoji代码不能为空");
             }
             favorite.setEmojiCode(emojiCode);
             favorite.setEmojiName(emojiName);
             // 检查是否已收藏
             int count = emojiMapper.checkEmojiFavorite(userId, emojiName);
             if (count > 0) {
-                throw new RuntimeException("已经收藏过了");
+                throw new BusinessException("已经收藏过了");
             }
         } else {
             if (packItemId == null) {
-                throw new RuntimeException("表情包项ID不能为空");
+                throw new BusinessException("表情包项ID不能为空");
             }
             favorite.setPackItemId(packItemId);
             int count = emojiMapper.checkPackItemFavorite(userId, packItemId);
             if (count > 0) {
-                throw new RuntimeException("已经收藏过了");
+                throw new BusinessException("已经收藏过了");
             }
         }
 

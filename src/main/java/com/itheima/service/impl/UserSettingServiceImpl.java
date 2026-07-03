@@ -1,5 +1,6 @@
 package com.itheima.service.impl;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.itheima.mapper.FriendRelationMapper;
 import com.itheima.mapper.UserMapper;
 import com.itheima.mapper.UserSettingMapper;
@@ -9,6 +10,8 @@ import com.itheima.pojo.User;
 import com.itheima.pojo.UserSetting;
 import com.itheima.service.NotificationService;
 import com.itheima.service.UserSettingService;
+import com.itheima.utils.JwtTokenService;
+import com.itheima.websocket.ChatWebSocketHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -17,7 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -28,6 +33,9 @@ public class UserSettingServiceImpl implements UserSettingService {
     private final UserMapper userMapper;
     private final FriendRelationMapper friendRelationMapper;
     private final NotificationService notificationService;
+    private final JwtTokenService jwtTokenService;
+    private final ChatWebSocketHandler chatWebSocketHandler;
+    private final ObjectMapper objectMapper;
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
@@ -157,10 +165,14 @@ public class UserSettingServiceImpl implements UserSettingService {
         // 同步更新 user.status
         userMapper.updateStatus(userId, "muted");
 
-        // 发送通知
+        // 发送通知（含结构化数据）
+        Map<String, Object> extra = new HashMap<>();
+        extra.put("endTime", endTime.format(FMT));
+        extra.put("reason", reason != null ? reason : "违规行为");
+        extra.put("durationHours", durationHours);
         sendNotification(userId, "mute", "您已被禁言",
                 "您因「" + (reason != null ? reason : "违规行为") + "」被禁言至 " + endTime.format(FMT),
-                null);
+                null, extra);
 
         log.info("管理员 {} 禁言用户 {} 至 {}", adminId, userId, endTime.format(FMT));
         return Result.success("禁言成功，到期时间: " + endTime.format(FMT));
@@ -186,10 +198,34 @@ public class UserSettingServiceImpl implements UserSettingService {
         // 同步更新 user.status
         userMapper.updateStatus(userId, "banned");
 
+        // 强制下线：递增 Token 版本使所有现有 Token 失效
+        try {
+            jwtTokenService.incrementTokenVersion(userId);
+            jwtTokenService.revokeRefreshToken(userId);
+            log.info("已失效用户 {} 的所有Token", userId);
+        } catch (Exception e) {
+            log.error("失效用户Token失败 userId:{}", userId, e);
+        }
+
+        // 强制断开 WebSocket 连接
+        try {
+            chatWebSocketHandler.kickUser(userId, "您的账号已被封禁" +
+                    (reason != null ? "：" + reason : ""));
+        } catch (Exception e) {
+            log.error("踢出用户WebSocket连接失败 userId:{}", userId, e);
+        }
+
         String durationStr = endTime != null ? "至 " + endTime.format(FMT) : "（永久）";
+
+        // 发送通知（含结构化数据）
+        Map<String, Object> extra = new HashMap<>();
+        extra.put("endTime", endTime != null ? endTime.format(FMT) : "永久");
+        extra.put("reason", reason != null ? reason : "违规行为");
+        extra.put("permanent", endTime == null);
+        if (durationHours != null) extra.put("durationHours", durationHours);
         sendNotification(userId, "ban", "您已被封禁",
                 "您因「" + (reason != null ? reason : "违规行为") + "」被封禁" + durationStr,
-                null);
+                null, extra);
 
         log.info("管理员 {} 封禁用户 {} {}", adminId, userId, durationStr);
         return Result.success("封禁成功" + (endTime != null ? "，到期时间: " + endTime.format(FMT) : "（永久）"));
@@ -224,6 +260,13 @@ public class UserSettingServiceImpl implements UserSettingService {
         // 如果没有禁言，恢复 user.status 为 active
         if (!"muted".equals(setting.getMuteStatus())) {
             userMapper.updateStatus(userId, "active");
+        }
+
+        // 递增Token版本，使用户需要重新登录获取新的正常状态Token
+        try {
+            jwtTokenService.incrementTokenVersion(userId);
+        } catch (Exception e) {
+            log.error("更新用户Token版本失败 userId:{}", userId, e);
         }
 
         sendNotification(userId, "system", "封禁已解除", "您的封禁已被管理员解除", null);
@@ -271,6 +314,11 @@ public class UserSettingServiceImpl implements UserSettingService {
     }
 
     private void sendNotification(Integer userId, String type, String title, String content, Integer relatedId) {
+        sendNotification(userId, type, title, content, relatedId, null);
+    }
+
+    private void sendNotification(Integer userId, String type, String title, String content, Integer relatedId,
+                                   Map<String, Object> extraData) {
         try {
             Notification notification = new Notification();
             notification.setUserId(userId);
@@ -279,6 +327,9 @@ public class UserSettingServiceImpl implements UserSettingService {
             notification.setContent(content);
             notification.setRelatedId(relatedId);
             notification.setRelatedType("system");
+            if (extraData != null && !extraData.isEmpty()) {
+                notification.setData(objectMapper.writeValueAsString(extraData));
+            }
             notificationService.sendNotification(notification);
         } catch (Exception e) {
             log.error("发送通知失败: userId={}, type={}", userId, type, e);

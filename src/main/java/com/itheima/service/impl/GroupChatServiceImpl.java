@@ -6,12 +6,16 @@ import com.itheima.dto.*;
 import com.itheima.mapper.*;
 import com.itheima.pojo.*;
 import com.itheima.pojo.User;
+import com.itheima.service.EsSyncService;
 import com.itheima.service.ExpService;
 import com.itheima.service.GroupChatService;
 import com.itheima.service.RateLimitService;
 import com.itheima.utils.RedisUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,6 +67,11 @@ public class GroupChatServiceImpl implements GroupChatService {
     private final ObjectMapper objectMapper;
     private final AvatarFrameMapper avatarFrameMapper;
     private final ExpService expService;
+    private final EsSyncService esSyncService;
+
+    @Autowired
+    @Lazy
+    private com.itheima.websocket.ChatWebSocketHandler chatWebSocketHandler;
 
     // ==================== Group CRUD ====================
 
@@ -123,7 +132,7 @@ public class GroupChatServiceImpl implements GroupChatService {
         group.setAvatar(dto.getAvatar());
         group.setDescription(dto.getDescription());
         group.setOwnerId(userId);
-        group.setMaxMembers(dto.getMaxMembers() != null ? Math.min(dto.getMaxMembers(), UserConstant.GROUP_MAX_MEMBERS) : 200);
+        group.setMaxMembers(dto.getMaxMembers() != null ? Math.min(dto.getMaxMembers(), UserConstant.GROUP_MAX_MEMBERS) : UserConstant.GROUP_MAX_MEMBERS);
         group.setCurrentMembers(1);
         group.setJoinPermission(dto.getJoinPermission() != null ? dto.getJoinPermission() : UserConstant.GROUP_JOIN_ANYONE);
         group.setIsMutedAll(false);
@@ -222,9 +231,27 @@ public class GroupChatServiceImpl implements GroupChatService {
         }
 
         groupMapper.dissolveGroup(groupId);
+        group.setIsDissolved(true);
         logEvent(groupId, "group_dissolved", userId, null, null, null);
+
+        // 清除所有缓存
         groupCacheService.evictAllGroupCache(groupId);
-        groupCacheService.evictMyGroupsCache(userId);
+        evictAllMembersGroupListCache(groupId);
+
+        // 更新 ES 文档（标记为已解散）
+        try {
+            esSyncService.syncGroup(group);
+        } catch (Exception e) {
+            log.error("ES 同步群解散状态失败 groupId:{}", groupId, e);
+        }
+
+        // 通过 WebSocket 广播解散事件给所有在线成员
+        try {
+            chatWebSocketHandler.broadcastGroupEvent(groupId, "group_dissolved", userId, null);
+        } catch (Exception e) {
+            log.error("广播群解散事件失败 groupId:{}", groupId, e);
+        }
+
         return Result.success();
     }
 
@@ -577,6 +604,12 @@ public class GroupChatServiceImpl implements GroupChatService {
                                                          String contentType, String messageId,
                                                          Map<String, Object> extraData) {
         try {
+            // 检查用户全局状态（封禁/禁言）
+            User sender = userMapper.findUserById(senderId);
+            if (sender == null) return Result.error("用户不存在");
+            if ("banned".equals(sender.getStatus())) return Result.error("您的账号已被封禁，无法发送消息");
+            if ("muted".equals(sender.getStatus())) return Result.error("您已被禁言，无法发送消息");
+
             if (!rateLimitService.checkGroupMessageRate(senderId, groupId)) {
                 return Result.error("发送消息过于频繁，请稍后再试");
             }
@@ -586,6 +619,15 @@ public class GroupChatServiceImpl implements GroupChatService {
                 return Result.error("你不是该群成员");
             }
 
+            // 检查群聊是否已解散
+            ChatGroup group = groupMapper.selectByGroupIdAny(groupId);
+            if (group == null) {
+                return Result.error("群聊不存在");
+            }
+            if (group.getIsDissolved()) {
+                return Result.error("该群聊已解散，无法发送消息");
+            }
+
             if (member.getIsMuted()) {
                 if (member.getMutedUntil() == null || member.getMutedUntil().isAfter(LocalDateTime.now())) {
                     return Result.error("你已被禁言");
@@ -593,8 +635,7 @@ public class GroupChatServiceImpl implements GroupChatService {
                 memberMapper.updateMute(groupId, senderId, false, null);
             }
 
-            ChatGroup group = groupMapper.selectByGroupId(groupId);
-            if (group != null && group.getIsMutedAll() && !isOwnerOrAdmin(senderId, groupId)) {
+            if (group.getIsMutedAll() && !isOwnerOrAdmin(senderId, groupId)) {
                 return Result.error("当前已开启全员禁言");
             }
 
@@ -668,9 +709,14 @@ public class GroupChatServiceImpl implements GroupChatService {
             groupCacheService.evictGroupOnMessageChange(groupId);
 
             return Result.success(result);
+        } catch (DuplicateKeyException e) {
+            log.warn("群消息重复插入（幂等处理）messageId:{}", messageId);
+            Map<String, Object> result = new HashMap<>();
+            result.put("messageId", messageId);
+            return Result.success(result);
         } catch (Exception e) {
             log.error("发送群消息失败", e);
-            return Result.error("消息发送失败: " + e.getMessage());
+            return Result.error("消息发送失败，请稍后重试");
         }
     }
 
@@ -1401,5 +1447,220 @@ public class GroupChatServiceImpl implements GroupChatService {
         result.put("available", true);
         result.put("message", "群名称可用");
         return result;
+    }
+
+    // ==================== Admin ====================
+
+    @Override
+    public Result<Map<String, Object>> getAdminGroupList(Integer page, Integer size, String keyword, String status, String joinPermission) {
+        int offset = (page - 1) * size;
+        List<ChatGroup> groups = groupMapper.selectAllGroupsForAdmin(offset, size, keyword, status, joinPermission);
+        int total = groupMapper.countAllGroupsForAdmin(keyword, status, joinPermission);
+
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (ChatGroup g : groups) {
+            Map<String, Object> item = new HashMap<>();
+            item.put("groupId", g.getGroupId());
+            item.put("name", g.getName());
+            item.put("avatar", g.getAvatar());
+            item.put("description", g.getDescription());
+            item.put("ownerId", g.getOwnerId());
+            item.put("maxMembers", g.getMaxMembers());
+            item.put("currentMembers", g.getCurrentMembers());
+            item.put("joinPermission", g.getJoinPermission());
+            item.put("isMutedAll", g.getIsMutedAll());
+            item.put("isDissolved", g.getIsDissolved());
+            item.put("createTime", g.getCreateTime());
+            item.put("updateTime", g.getUpdateTime());
+            list.add(item);
+        }
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("groups", list);
+        result.put("total", total);
+        result.put("totalPages", (int) Math.ceil((double) total / size));
+        return Result.success(result);
+    }
+
+    @Override
+    public Result<GroupInfoDTO> getAdminGroupInfo(String groupId) {
+        ChatGroup group = groupMapper.selectByGroupIdAny(groupId);
+        if (group == null) {
+            return Result.error("群聊不存在");
+        }
+        return Result.success(buildGroupInfo(null, group, null));
+    }
+
+    @Override
+    @Transactional
+    public Result<GroupInfoDTO> adminUpdateGroup(String groupId, UpdateGroupDTO dto) {
+        ChatGroup group = groupMapper.selectByGroupIdAny(groupId);
+        if (group == null) {
+            return Result.error("群聊不存在");
+        }
+        dto.setGroupId(groupId);
+        // 复用 updateGroup 逻辑但跳过权限检查
+        if (dto.getName() != null && !dto.getName().trim().isEmpty()) {
+            String filteredName = sensitiveFilterService.filter(dto.getName().trim());
+            if (filteredName == null) {
+                return Result.error("群名称包含敏感词，请修改后重试");
+            }
+            group.setName(filteredName);
+        }
+        if (dto.getAvatar() != null) {
+            group.setAvatar(dto.getAvatar());
+        }
+        if (dto.getDescription() != null) {
+            String filteredDesc = sensitiveFilterService.filter(dto.getDescription());
+            group.setDescription(filteredDesc != null ? filteredDesc : "");
+        }
+        if (dto.getMaxMembers() != null) {
+            group.setMaxMembers(Math.min(dto.getMaxMembers(), UserConstant.GROUP_MAX_MEMBERS));
+        }
+        if (dto.getJoinPermission() != null) {
+            group.setJoinPermission(dto.getJoinPermission());
+        }
+        if (dto.getIsMutedAll() != null) {
+            group.setIsMutedAll(dto.getIsMutedAll());
+        }
+
+        groupMapper.updateGroup(group);
+        logEvent(groupId, "group_edited", 0, null, null, "admin_edit");
+        groupCacheService.evictGroupInfoCache(groupId);
+        groupCacheService.evictMyGroupsCache(group.getOwnerId());
+
+        return Result.success(buildGroupInfo(null, group, null));
+    }
+
+    @Override
+    @Transactional
+    public Result<?> adminDissolveGroup(String groupId) {
+        ChatGroup group = groupMapper.selectByGroupIdAny(groupId);
+        if (group == null) {
+            return Result.error("群聊不存在");
+        }
+        groupMapper.dissolveGroup(groupId);
+        group.setIsDissolved(true);
+        logEvent(groupId, "group_dissolved", 0, null, null, "admin_dissolve");
+
+        // 清除所有缓存
+        groupCacheService.evictAllGroupCache(groupId);
+        evictAllMembersGroupListCache(groupId);
+
+        // 更新 ES 文档（标记为已解散）
+        try {
+            esSyncService.syncGroup(group);
+        } catch (Exception e) {
+            log.error("ES 同步群解散状态失败 groupId:{}", groupId, e);
+        }
+
+        // 通过 WebSocket 广播解散事件给所有在线成员
+        try {
+            chatWebSocketHandler.broadcastGroupEvent(groupId, "group_dissolved", 0, null);
+        } catch (Exception e) {
+            log.error("广播群解散事件失败 groupId:{}", groupId, e);
+        }
+
+        return Result.success();
+    }
+
+    @Override
+    @Transactional
+    public Result<?> adminRestoreGroup(String groupId) {
+        ChatGroup group = groupMapper.selectByGroupIdAny(groupId);
+        if (group == null) {
+            return Result.error("群聊不存在");
+        }
+        if (!Boolean.TRUE.equals(group.getIsDissolved())) {
+            return Result.error("该群聊未被解散，无需恢复");
+        }
+        groupMapper.restoreGroup(groupId);
+        group.setIsDissolved(false);
+        logEvent(groupId, "group_restored", 0, null, null, "admin_restore");
+
+        // 清除缓存
+        groupCacheService.evictGroupInfoCache(groupId);
+        groupCacheService.evictMyGroupsCache(group.getOwnerId());
+
+        // 更新 ES 文档
+        try {
+            esSyncService.syncGroup(group);
+        } catch (Exception e) {
+            log.error("ES 同步群恢复状态失败 groupId:{}", groupId, e);
+        }
+
+        log.info("管理员恢复了群聊: groupId={}", groupId);
+        return Result.success();
+    }
+
+    @Override
+    @Transactional
+    public Result<?> adminDeleteGroupPermanent(String groupId) {
+        ChatGroup group = groupMapper.selectByGroupIdAny(groupId);
+        if (group == null) {
+            return Result.error("群聊不存在");
+        }
+        if (!Boolean.TRUE.equals(group.getIsDissolved())) {
+            return Result.error("只能删除已解散的群聊，请先解散");
+        }
+
+        // 清除所有相关缓存（需在删除成员前执行，以获取成员ID列表）
+        groupCacheService.evictAllGroupCache(groupId);
+        evictAllMembersGroupListCache(groupId);
+
+        // 删除消息已读记录（需在删除消息前执行，因为通过 JOIN 查找）
+        try {
+            readMapper.deleteByGroupId(groupId);
+        } catch (Exception e) {
+            log.warn("删除群消息已读记录失败 groupId:{}", groupId, e);
+        }
+
+        // 删除群消息记录
+        try {
+            messageMapper.deleteByGroupId(groupId);
+        } catch (Exception e) {
+            log.warn("删除群消息记录失败 groupId:{}", groupId, e);
+        }
+
+        // 删除群成员记录
+        memberMapper.deleteByGroupId(groupId);
+
+        // 删除群消息事件记录
+        try {
+            eventMapper.deleteByGroupId(groupId);
+        } catch (Exception e) {
+            log.warn("删除群事件记录失败 groupId:{}", groupId, e);
+        }
+
+        // 物理删除群组记录
+        groupMapper.deleteGroupPermanent(groupId);
+
+        // 删除 ES 文档
+        try {
+            if (group.getId() != null) {
+                esSyncService.deleteGroup(group.getId());
+            }
+        } catch (Exception e) {
+            log.error("ES 删除群文档失败 groupId:{}", groupId, e);
+        }
+
+        log.info("管理员永久删除了群聊: groupId={}", groupId);
+        return Result.success();
+    }
+
+    /**
+     * 清除群内所有成员的群列表缓存
+     */
+    private void evictAllMembersGroupListCache(String groupId) {
+        try {
+            List<Integer> memberIds = memberMapper.selectMemberIdsByGroup(groupId);
+            if (memberIds != null) {
+                for (Integer memberId : memberIds) {
+                    groupCacheService.evictMyGroupsCache(memberId);
+                }
+            }
+        } catch (Exception e) {
+            log.error("清除群成员列表缓存失败 groupId:{}", groupId, e);
+        }
     }
 }

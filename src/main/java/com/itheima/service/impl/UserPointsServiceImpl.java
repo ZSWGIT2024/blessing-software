@@ -1,5 +1,6 @@
 package com.itheima.service.impl;
 
+import com.itheima.exception.BusinessException;
 import com.itheima.mapper.UserExpRecordMapper;
 import com.itheima.mapper.UserMapper;
 import com.itheima.mapper.UserPointsMapper;
@@ -76,7 +77,7 @@ public class UserPointsServiceImpl implements UserPointsService {
         // 获取当前余额
         Integer oldBalance = userMapper.getCoinBalance(userId);
         if (oldBalance == null) {
-            throw new RuntimeException("用户不存在");
+            throw new BusinessException("用户不存在");
         }
 
         int newBalance = oldBalance + amount;
@@ -84,7 +85,7 @@ public class UserPointsServiceImpl implements UserPointsService {
         // 原子操作增加电力
         int affected = userMapper.addCoinBalance(userId, amount);
         if (affected == 0) {
-            throw new RuntimeException("增加电力失败");
+            throw new BusinessException("增加电力失败");
         }
 
         // 记录电力流水
@@ -126,11 +127,11 @@ public class UserPointsServiceImpl implements UserPointsService {
         // 获取当前余额
         Integer oldBalance = userMapper.getCoinBalance(userId);
         if (oldBalance == null) {
-            throw new RuntimeException("用户不存在");
+            throw new BusinessException("用户不存在");
         }
 
         if (oldBalance < amount) {
-            throw new RuntimeException("电力不足，当前余额：" + oldBalance);
+            throw new BusinessException("电力不足，当前余额：" + oldBalance);
         }
 
         int newBalance = oldBalance - amount;
@@ -138,7 +139,7 @@ public class UserPointsServiceImpl implements UserPointsService {
         // 原子操作扣除电力（带检查）
         int affected = userMapper.deductCoinBalance(userId, amount);
         if (affected == 0) {
-            throw new RuntimeException("扣除电力失败，可能电力不足");
+            throw new BusinessException("扣除电力失败，可能电力不足");
         }
 
         // 记录消费者电力流水
@@ -264,12 +265,12 @@ public class UserPointsServiceImpl implements UserPointsService {
         }
 
         Integer oldBalance = userMapper.getCoinBalance(userId);
-        if (oldBalance == null) throw new RuntimeException("用户不存在");
-        if (oldBalance < amount) throw new RuntimeException("电力不足，当前余额：" + oldBalance);
+        if (oldBalance == null) throw new BusinessException("用户不存在");
+        if (oldBalance < amount) throw new BusinessException("电力不足，当前余额：" + oldBalance);
 
         int newBalance = oldBalance - amount;
         int affected = userMapper.deductCoinBalance(userId, amount);
-        if (affected == 0) throw new RuntimeException("扣除电力失败");
+        if (affected == 0) throw new BusinessException("扣除电力失败");
 
         UserPoints record = new UserPoints();
         record.setUserId(userId);
@@ -306,7 +307,7 @@ public class UserPointsServiceImpl implements UserPointsService {
         // 获取当前余额
         Integer oldBalance = userMapper.getCoinBalance(userId);
         if (oldBalance == null) {
-            throw new RuntimeException("用户不存在");
+            throw new BusinessException("用户不存在");
         }
 
         int newBalance = oldBalance + amount;
@@ -314,7 +315,7 @@ public class UserPointsServiceImpl implements UserPointsService {
         // 原子操作增加电力
         int affected = userMapper.addCoinBalance(userId, amount);
         if (affected == 0) {
-            throw new RuntimeException("奖励电力失败");
+            throw new BusinessException("奖励电力失败");
         }
 
         // 记录电力流水

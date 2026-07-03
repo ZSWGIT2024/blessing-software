@@ -3,6 +3,9 @@ import request from '@/utils/requests'
 
 // ==================== 用户管理 ====================
 
+// 按关键词搜索用户（用于下拉选择器）
+export const searchUsersService = (keyword) => request.get('/admin/user/search', { params: { keyword } })
+
 // 获取用户列表（分页+筛选）
 export const getUserListService = (params) => {
   return request.get('/admin/user/list', {
@@ -54,13 +57,6 @@ export const updateUserLevelService = (id, level, exp = 0) => {
 // 解锁账户
 export const unlockUserService = (id) => {
   return request.post(`/admin/user/unlock/${id}`)
-}
-
-// 搜索用户
-export const searchUsersService = (keyword) => {
-  return request.get('/admin/user/search', {
-    params: { keyword }
-  })
 }
 
 /**
@@ -115,4 +111,44 @@ export const getStatisticsByDateService = (date) => {
 // 获取系统信息（JVM/服务器）
 export const adminGetSystemInfoService = () => {
   return request.get('/admin/system/info')
+}
+
+// ==================== 群组管理 ====================
+
+// 获取群组列表（分页+筛选，含已解散）
+export const getAdminGroupListService = (params) => {
+  return request.get('/admin/group/list', {
+    params: {
+      page: params.page || 1,
+      size: params.size || 20,
+      keyword: params.keyword || '',
+      status: params.status || '',
+      joinPermission: params.joinPermission || ''
+    }
+  })
+}
+
+// 获取群组详情（管理员视角，含已解散）
+export const getAdminGroupDetailService = (groupId) => {
+  return request.get(`/admin/group/detail/${groupId}`)
+}
+
+// 编辑群组信息
+export const updateAdminGroupService = (groupId, data) => {
+  return request.put(`/admin/group/${groupId}`, data)
+}
+
+// 解散群组
+export const deleteAdminGroupService = (groupId) => {
+  return request.delete(`/admin/group/${groupId}`)
+}
+
+// 恢复已解散的群组
+export const restoreAdminGroupService = (groupId) => {
+  return request.put(`/admin/group/${groupId}/restore`)
+}
+
+// 永久删除群组（同时删除所有成员记录）
+export const deleteAdminGroupPermanentService = (groupId) => {
+  return request.delete(`/admin/group/${groupId}/permanent`)
 }

@@ -38,73 +38,83 @@
       <!-- 内容展示区 -->
       <div class="admin-content">
         <div v-if="activeMenu === 'review'" class="content-section">
-          <h3><i class="iconfont icon-review"></i> 作品审核</h3>
+          <h3><i class="iconfont icon-sousuo"></i> 作品审核</h3>
           <AdminReview />
         </div>
 
         <div v-if="activeMenu === 'users'" class="content-section">
-          <h3><i class="iconfont icon-user"></i> 用户管理</h3>
+          <h3><i class="iconfont icon-yonghu1"></i> 用户管理</h3>
           <UserManagement />
         </div>
 
         <div v-if="activeMenu === 'statistics'" class="content-section">
-          <h3><i class="iconfont icon-chart"></i> 数据统计</h3>
+          <h3><i class="iconfont icon-faxian"></i> 数据统计</h3>
           <StatisticsPanel />
         </div>
 
         <div v-if="activeMenu === 'settings'" class="content-section">
-          <h3><i class="iconfont icon-setting"></i> 会员管理</h3>
+          <h3><i class="iconfont icon-haoyourenzheng"></i> 会员管理</h3>
           <SystemSettings />
         </div>
 
         <div v-if="activeMenu === 'emoji'" class="content-section">
-          <h3><i class="iconfont icon-emoji"></i> 表情包管理</h3>
+          <h3><i class="iconfont icon-xihuan"></i> 表情包管理</h3>
           <EmojiManagement />
         </div>
 
         <div v-if="activeMenu === 'dashboard'" class="content-section">
-          <h3><i class="iconfont icon-dashboard"></i> 系统仪表盘</h3>
+          <h3><i class="iconfont icon-Home-Wifi"></i> 系统仪表盘</h3>
           <Dashboard />
         </div>
 
         <div v-if="activeMenu === 'logs/operation'" class="content-section">
-          <h3><i class="iconfont icon-log"></i> 操作日志</h3>
+          <h3><i class="iconfont icon-lishijilu"></i> 操作日志</h3>
           <OperationLogs />
         </div>
 
         <div v-if="activeMenu === 'logs/login'" class="content-section">
-          <h3><i class="iconfont icon-record"></i> 登录记录</h3>
+          <h3><i class="iconfont icon-jiesuo"></i> 登录记录</h3>
           <LoginRecords />
         </div>
 
         <div v-if="activeMenu === 'system-messages'" class="content-section">
-          <h3><i class="iconfont icon-message"></i> 系统消息管理</h3>
+          <h3><i class="iconfont icon-xiaoxi"></i> 系统消息管理</h3>
           <SystemMessageManagement />
         </div>
 
         <div v-if="activeMenu === 'comments'" class="content-section">
-          <h3><i class="iconfont icon-review"></i> 评论管理</h3>
+          <h3><i class="iconfont icon-pinglun1"></i> 评论管理</h3>
           <AdminComments />
         </div>
 
         <div v-if="activeMenu === 'coin-analytics'" class="content-section">
-          <h3><i class="iconfont icon-chart"></i> 积分分析</h3>
+          <h3><i class="iconfont icon-zhifuzhongxin"></i> 积分分析</h3>
           <CoinAnalytics />
         </div>
 
         <div v-if="activeMenu === 'feedback'" class="content-section">
-          <h3><i class="iconfont icon-feedback"></i> 用户反馈</h3>
+          <h3><i class="iconfont icon-xinxi"></i> 用户反馈</h3>
           <FeedbackManagement />
         </div>
 
         <div v-if="activeMenu === 'sensitive-words'" class="content-section">
-          <h3><i class="iconfont icon-security"></i> 敏感词管理</h3>
+          <h3><i class="iconfont icon-suoding"></i> 敏感词管理</h3>
           <SensitiveWordManagement />
         </div>
 
         <div v-if="activeMenu === 'chat'" class="content-section">
-          <h3><i class="iconfont icon-message"></i> 聊天管理</h3>
+          <h3><i class="iconfont icon-HOMEMESSAGE"></i> 聊天管理</h3>
           <AdminChatManagement />
+        </div>
+
+        <div v-if="activeMenu === 'about-me'" class="content-section">
+          <h3><i class="iconfont icon-yonghu"></i> 关于我管理</h3>
+          <AboutMeManagement />
+        </div>
+
+        <div v-if="activeMenu === 'welcome'" class="content-section">
+          <h3><i class="iconfont icon-zhuye"></i> 欢迎页管理</h3>
+          <WelcomeManagement />
         </div>
       </div>
     </div>
@@ -129,6 +139,8 @@ import AdminComments from '@/components/admin/AdminComments.vue'
 import FeedbackManagement from '@/components/admin/FeedbackManagement.vue'
 import SensitiveWordManagement from '@/components/admin/SensitiveWordManagement.vue'
 import AdminChatManagement from '@/components/admin/AdminChatManagement.vue'
+import AboutMeManagement from '@/components/admin/AboutMeManagement.vue'
+import WelcomeManagement from '@/components/admin/WelcomeManagement.vue'
 
 const user = useUserInfoStore()
 const route = useRoute()
@@ -247,20 +259,22 @@ onBeforeUnmount(() => {
 })
 
 const menuItems = [
-  { path: 'review', title: '作品审核', icon: 'icon-review' },
-  { path: 'users', title: '用户管理', icon: 'icon-user' },
-  { path: 'emoji', title: '表情包管理', icon: 'icon-emoji' },
-  { path: 'statistics', title: '数据统计', icon: 'icon-chart' },
-  { path: 'settings', title: '会员管理', icon: 'icon-setting' },
-  { path: 'dashboard', title: '系统仪表盘', icon: 'icon-dashboard' },
-  { path: 'logs/operation', title: '操作日志', icon: 'icon-log' },
-  { path: 'logs/login', title: '登录记录', icon: 'icon-record' },
-  { path: 'system-messages', title: '系统消息管理', icon: 'icon-message' },
-  { path: 'comments', title: '评论管理', icon: 'icon-review' },
-  { path: 'coin-analytics', title: '积分分析', icon: 'icon-chart' },
-  { path: 'feedback', title: '用户反馈', icon: 'icon-feedback' },
-  { path: 'sensitive-words', title: '敏感词管理', icon: 'icon-security' },
-  { path: 'chat', title: '聊天管理', icon: 'icon-message' }
+  { path: 'review', title: '作品审核', icon: 'icon-sousuo' },
+  { path: 'users', title: '用户管理', icon: 'icon-yonghu1' },
+  { path: 'emoji', title: '表情包管理', icon: 'icon-xihuan' },
+  { path: 'statistics', title: '数据统计', icon: 'icon-faxian' },
+  { path: 'settings', title: '会员管理', icon: 'icon-haoyourenzheng' },
+  { path: 'dashboard', title: '系统仪表盘', icon: 'icon-Home-Wifi' },
+  { path: 'logs/operation', title: '操作日志', icon: 'icon-lishijilu' },
+  { path: 'logs/login', title: '登录记录', icon: 'icon-jiesuo' },
+  { path: 'system-messages', title: '系统消息管理', icon: 'icon-xiaoxi' },
+  { path: 'comments', title: '评论管理', icon: 'icon-pinglun1' },
+  { path: 'coin-analytics', title: '积分分析', icon: 'icon-zhifuzhongxin' },
+  { path: 'feedback', title: '用户反馈', icon: 'icon-xinxi' },
+  { path: 'sensitive-words', title: '敏感词管理', icon: 'icon-suoding' },
+  { path: 'chat', title: '聊天管理', icon: 'icon-HOMEMESSAGE' },
+  { path: 'about-me', title: '关于我管理', icon: 'icon-yonghu' },
+  { path: 'welcome', title: '欢迎页管理', icon: 'icon-zhuye' }
 ]
 
 const closeWindow = () => {
@@ -363,6 +377,7 @@ const closeWindow = () => {
   background-color: rgba(243, 168, 218, 0.7);
   border-right: 1px solid #eaeaea;
   padding: 1rem 0;
+  overflow-y: auto;
 }
 
 .menu {
@@ -439,6 +454,7 @@ const closeWindow = () => {
   background-color: rgba(0, 0, 0, 0.1);
   opacity: 0.2;
   transition: opacity 0.3s;
+  -webkit-app-region: no-drag;
 }
 
 .window-control-btn:hover {

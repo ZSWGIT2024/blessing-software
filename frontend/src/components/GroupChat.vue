@@ -7,7 +7,38 @@
         <button class="create-btn" @click="showCreateDialog = true" title="创建群聊">+</button>
       </div>
       <div class="group-search">
-        <input v-model="groupSearch" placeholder="搜索群聊...">
+        <div class="search-input-row">
+          <input
+            v-model="groupSearch"
+            placeholder="搜索群聊..."
+            @keyup.enter="doSearchNow"
+            @focus="onSearchFocus"
+            @blur="onSearchBlur"
+          >
+          <button class="search-btn" @click="doSearchNow" :disabled="!groupSearch.trim()">搜索</button>
+        </div>
+        <!-- 搜索建议下拉 -->
+        <div v-if="showSuggestions && suggestions.length > 0" class="search-suggestions">
+          <div
+            v-for="group in suggestions"
+            :key="group.groupId"
+            class="suggestion-item"
+            @mousedown.prevent="selectSuggestion(group)"
+          >
+            <img :src="group.avatar || '/default-avatar.png'" class="suggestion-avatar">
+            <div class="suggestion-info">
+              <span class="suggestion-name">
+                <span v-html="highlightKeyword(group.name)"></span>
+                <span v-if="isMyGroup(group.groupId)" class="my-group-tag-inline">我的群聊</span>
+              </span>
+              <span class="suggestion-meta">{{ group.currentMembers || 0 }} 人</span>
+            </div>
+          </div>
+        </div>
+        <!-- 无结果提示 -->
+        <div v-if="showSuggestions && groupSearch.trim() && !isSearching && suggestions.length === 0" class="search-suggestions">
+          <div class="suggestion-empty">未找到匹配的群聊</div>
+        </div>
       </div>
       <div class="group-list">
 
@@ -17,6 +48,7 @@
           <div class="group-info">
             <div class="group-name">
               {{ group.name }}
+              <span v-if="isMyGroup(group.groupId)" class="my-group-tag">我的群聊</span>
               <span v-if="group.joinPermission && !roomStore.isCurrentMember" class="join-tag" :class="'tag-' + group.joinPermission">
                 {{ joinPermLabel(group.joinPermission) }}
               </span>
@@ -367,6 +399,7 @@ import * as groupChatApi from '@/api/groupChatApi'
 import * as worldChatApi from '@/api/worldChatApi'
 import { toggleChatResource } from '@/api/favoriteApi'
 import { commonPhrases } from '@/utils/commonPhrases'
+import websocketService from '@/utils/websocket'
 import GroupMemberList from '@/components/GroupMemberList.vue'
 import GroupSettings from '@/components/GroupSettings.vue'
 import CreateGroupDialog from '@/components/CreateGroupDialog.vue'
@@ -402,6 +435,8 @@ const myGroupNickname = computed(() => {
   return me?.nicknameInGroup || ''
 })
 const myGroups = computed(() => roomStore.myGroups)
+const myGroupIds = computed(() => new Set(myGroups.value.map(g => g.groupId)))
+const isMyGroup = (groupId) => myGroupIds.value.has(groupId)
 const currentGroup = computed(() => roomStore.currentGroup)
 const currentMessages = computed(() => roomStore.currentMessages)
 const currentMembers = computed(() => roomStore.currentMembers)
@@ -709,8 +744,11 @@ const muteDuration = ref(60)
 
 // Remote search with debounce
 const searchResults = ref([])
+const suggestions = ref([])
 const isSearching = ref(false)
+const showSuggestions = ref(false)
 let searchTimer = null
+let blurTimer = null
 
 const filteredGroups = computed(() => {
   if (!groupSearch.value.trim()) return myGroups.value
@@ -722,20 +760,67 @@ const doSearch = async (keyword) => {
   try {
     const results = await roomStore.searchGroups(keyword)
     searchResults.value = results || []
+    suggestions.value = results || []
   } catch (e) {
     searchResults.value = []
+    suggestions.value = []
   } finally {
     isSearching.value = false
   }
+}
+
+// 立即搜索（搜索按钮 / Enter 触发）
+const doSearchNow = () => {
+  const kw = groupSearch.value.trim()
+  if (!kw) return
+  clearTimeout(searchTimer)
+  doSearch(kw)
+  showSuggestions.value = false
+}
+
+// 聚焦时显示建议（如果已有搜索结果）
+const onSearchFocus = () => {
+  clearTimeout(blurTimer)
+  if (groupSearch.value.trim() && suggestions.value.length > 0) {
+    showSuggestions.value = true
+  }
+}
+
+// 失焦时延迟隐藏建议（让 mousedown 有机会触发）
+const onSearchBlur = () => {
+  blurTimer = setTimeout(() => {
+    showSuggestions.value = false
+  }, 200)
+}
+
+// 选择建议项
+const selectSuggestion = (group) => {
+  searchResults.value = suggestions.value
+  groupSearch.value = group.name
+  showSuggestions.value = false
+  selectGroup(group.groupId)
+}
+
+// 关键词高亮
+const highlightKeyword = (text) => {
+  const kw = groupSearch.value.trim()
+  if (!kw || !text) return text
+  const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return text.replace(new RegExp('(' + escaped + ')', 'gi'), '<em class="search-highlight">$1</em>')
 }
 
 watch(groupSearch, (val) => {
   clearTimeout(searchTimer)
   if (!val || !val.trim()) {
     searchResults.value = []
+    suggestions.value = []
+    showSuggestions.value = false
     return
   }
-  searchTimer = setTimeout(() => doSearch(val.trim()), 300)
+  searchTimer = setTimeout(() => {
+    doSearch(val.trim())
+    showSuggestions.value = true
+  }, 300)
 })
 
 const myMemberInfo = computed(() => {
@@ -814,7 +899,17 @@ const selectGroup = async (groupId) => {
 // ==================== Messaging ====================
 const sendMessage = async () => {
 
-  // Mute check
+  // 全局封禁/禁言检查
+  if (userInfoStore.isBanned) {
+    ElMessage.error('您的账号已被封禁，无法发送消息')
+    return
+  }
+  if (userInfoStore.isMuted) {
+    ElMessage.error('您已被禁言，无法发送消息')
+    return
+  }
+
+  // 群内禁言检查
   if (isMuted.value) {
     ElMessage.error('你已被禁言，无法发送消息')
     return
@@ -890,6 +985,8 @@ const sendMessage = async () => {
     const msgs = roomStore.groupMessages[groupId]
     const idx = msgs.findIndex(m => m.messageId === messageId)
     if (idx !== -1) msgs[idx].status = 'sent'
+    // 广播给其他在线群成员
+    websocketService.sendGroupMessage(groupId, data)
   } catch (e) {
     // Mark as failed
     const msgs = roomStore.groupMessages[groupId]
@@ -961,6 +1058,10 @@ const sendEmojiPackMessage = async (packItem) => {
     const msgs = roomStore.groupMessages[groupId]
     const idx = msgs.findIndex(m => m.messageId === messageId)
     if (idx !== -1) msgs[idx].status = 'sent'
+    websocketService.sendGroupMessage(groupId, {
+      content: '[表情包]', contentType: 'image', messageId: messageId,
+      extraData: { type: 'emoji_pack', packItemId: packItem.id, imageUrl: packItem.imageUrl, description: packItem.description || '表情包' }
+    })
   } catch (e) {
     const msgs = roomStore.groupMessages[groupId]
     const idx = msgs.findIndex(m => m.messageId === messageId)
@@ -995,6 +1096,10 @@ const sendFavoriteImage = async (fav) => {
     const msgs = roomStore.groupMessages[groupId]
     const idx = msgs.findIndex(m => m.messageId === messageId)
     if (idx !== -1) msgs[idx].status = res.code === 0 ? 'sent' : 'failed'
+    if (res.code === 0) {
+      websocketService.sendGroupMessage(groupId, { content, contentType: fav.type || 'image', messageId,
+        extraData: { type: 'favorite', favId: fav.id, url: fav.url, thumbnail: fav.thumbnail } })
+    }
   } catch (e) {
     const msgs = roomStore.groupMessages[groupId]
     const idx = msgs.findIndex(m => m.messageId === messageId)
@@ -1253,6 +1358,8 @@ const loadMoreHistory = async () => {
   loadingMore.value = false
 }
 
+let lastMarkReadMsgId = null
+
 const handleScroll = () => {
   const el = messagesContainer.value
   if (!el) return
@@ -1263,7 +1370,10 @@ const handleScroll = () => {
     const cg = currentGroup.value
     if (cg && currentMessages.value.length > 0) {
       const lastMsg = currentMessages.value[currentMessages.value.length - 1]
-      roomStore.markGroupAsRead(cg.groupId, lastMsg?.messageId)
+      if (lastMsg?.messageId && lastMsg.messageId !== lastMarkReadMsgId) {
+        lastMarkReadMsgId = lastMsg.messageId
+        roomStore.markGroupAsRead(cg.groupId, lastMsg.messageId)
+      }
     }
   }
   if (el.scrollTop < 50 && hasMore.value && !loadingMore.value) {
@@ -1435,15 +1545,118 @@ onMounted(async () => {
 
 .group-search {
   padding: 8px;
+  position: relative;
 }
 
-.group-search input {
-  width: 100%;
+.search-input-row {
+  display: flex;
+  gap: 6px;
+}
+
+.search-input-row input {
+  flex: 1;
   padding: 6px 10px;
   border: 1px solid #ddd;
   border-radius: 6px;
   font-size: 13px;
   box-sizing: border-box;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.search-input-row input:focus {
+  border-color: #ff69b4;
+}
+
+.search-btn {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #fa94c3, #50b9b4);
+  color: white;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.2s;
+}
+
+.search-btn:hover {
+  opacity: 0.85;
+}
+
+.search-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 搜索建议下拉 */
+.search-suggestions {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 100%;
+  background: white;
+  border: 1px solid #ffcce0;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+  z-index: 100;
+  max-height: 240px;
+  overflow-y: auto;
+  margin-top: 2px;
+}
+
+.suggestion-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.suggestion-item:hover {
+  background: rgba(250, 148, 195, 0.1);
+}
+
+.suggestion-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.suggestion-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.suggestion-name {
+  font-size: 13px;
+  color: #333;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.suggestion-name :deep(.search-highlight) {
+  color: #ff69b4;
+  font-weight: 600;
+  font-style: normal;
+}
+
+.suggestion-meta {
+  font-size: 11px;
+  color: #999;
+}
+
+.suggestion-empty {
+  padding: 16px;
+  text-align: center;
+  color: #999;
+  font-size: 13px;
 }
 
 .group-list {
@@ -1570,6 +1783,28 @@ onMounted(async () => {
 .tag-public { background: #e8f5e9; color: #4caf50; }
 .tag-approval { background: #fff3e0; color: #ff9800; }
 .tag-invite_only { background: #fce4ec; color: #e91e63; }
+
+.my-group-tag {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  margin-left: 6px;
+  vertical-align: middle;
+  background: linear-gradient(135deg, #fa94c3, #50b9b4);
+  color: #fff;
+  font-weight: 500;
+}
+
+.my-group-tag-inline {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  margin-left: 6px;
+  vertical-align: middle;
+  background: linear-gradient(135deg, #fa94c3, #50b9b4);
+  color: #fff;
+  font-weight: 500;
+}
 .join-group-info { text-align: center; margin-bottom: 12px; }
 .join-avatar { width: 60px; height: 60px; border-radius: 50%; margin-bottom: 6px; }
 .join-name { font-size: 16px; font-weight: 600; color: #333; }
@@ -1663,13 +1898,6 @@ onMounted(async () => {
   flex-shrink: 0;
   align-items: flex-start;
 }
-
-.msg-avatar img {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-}
-.avatar-image { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
 
 .avatar-frame-wrapper {
   position: relative;

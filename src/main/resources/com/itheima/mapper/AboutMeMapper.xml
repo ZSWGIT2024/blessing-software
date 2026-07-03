@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.itheima.mapper.AboutMeMapper">
+
+    <resultMap id="AboutMeWithUserMap" type="com.itheima.pojo.AboutMe" autoMapping="true">
+        <result property="payerAccount" column="payer_account"/>
+        <result property="paymentMethod" column="payment_method"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <!-- 查询已确认打赏（联表） -->
+    <select id="findConfirmedPage" resultMap="AboutMeWithUserMap">
+        SELECT a.*, u.avatar, af.url AS avatarFrame
+        FROM about_me a
+        LEFT JOIN user u ON a.user_id = u.id
+        LEFT JOIN user_avatar_frame uaf ON u.id = uaf.user_id AND uaf.is_using = 1
+        LEFT JOIN avatar_frame af ON uaf.frame_id = af.id
+        WHERE a.status = 1
+        ORDER BY a.create_time DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- 查询最新打赏 -->
+    <select id="findLatest" resultMap="AboutMeWithUserMap">
+        SELECT a.*, u.avatar, af.url AS avatarFrame
+        FROM about_me a
+        LEFT JOIN user u ON a.user_id = u.id
+        LEFT JOIN user_avatar_frame uaf ON u.id = uaf.user_id AND uaf.is_using = 1
+        LEFT JOIN avatar_frame af ON uaf.frame_id = af.id
+        WHERE a.status = 1
+        ORDER BY a.create_time DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 管理员分页查询 -->
+    <select id="findAdminPage" resultMap="AboutMeWithUserMap">
+        SELECT a.*, u.avatar, af.url AS avatarFrame
+        FROM about_me a
+        LEFT JOIN user u ON a.user_id = u.id
+        LEFT JOIN user_avatar_frame uaf ON u.id = uaf.user_id AND uaf.is_using = 1
+        LEFT JOIN avatar_frame af ON uaf.frame_id = af.id
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND a.username LIKE CONCAT('%', #{keyword}, '%')
+            </if>
+            <if test="status != null">
+                AND a.status = #{status}
+            </if>
+        </where>
+        ORDER BY a.create_time DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- 管理员统计 -->
+    <select id="countAdmin" resultType="long">
+        SELECT COUNT(*) FROM about_me a
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND a.username LIKE CONCAT('%', #{keyword}, '%')
+            </if>
+            <if test="status != null">
+                AND a.status = #{status}
+            </if>
+        </where>
+    </select>
+
+</mapper>

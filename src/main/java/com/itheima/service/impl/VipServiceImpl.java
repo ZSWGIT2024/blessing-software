@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.itheima.common.UserConstant;
 import com.itheima.dto.OrderWithUserDTO;
 import com.itheima.dto.VipRecordDTO;
+import com.itheima.exception.BusinessException;
 import com.itheima.mapper.UserMapper;
 import com.itheima.mapper.VipMapper;
 import com.itheima.pojo.Result;
@@ -103,26 +104,26 @@ public class VipServiceImpl implements VipService {
         Boolean locked = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", 10, TimeUnit.SECONDS);
 
         if (Boolean.FALSE.equals(locked)) {
-            throw new RuntimeException("操作过于频繁，请稍后再试");
+            throw new BusinessException("操作过于频繁，请稍后再试");
         }
 
         try {
             // 1. 检查VIP配置
             VipConfig vipConfig = vipMapper.findVipConfigByType(vipType);
             if (vipConfig == null) {
-                throw new RuntimeException("VIP配置不存在或已下架");
+                throw new BusinessException("VIP配置不存在或已下架");
             }
 
             // 2. 检查用户是否存在
             User user = userMapper.findUserById(userId);
             if (user == null) {
-                throw new RuntimeException("用户不存在");
+                throw new BusinessException("用户不存在");
             }
 
             // 3. 检查用户是否有未支付的订单
             int unpaidCount = vipMapper.countUnpaidOrders(userId);
             if (unpaidCount > 0) {
-                throw new RuntimeException("您有未支付的订单，请先完成支付");
+                throw new BusinessException("您有未支付的订单，请先完成支付");
             }
 
             // 4. 获取用户当前VIP信息，判断是否需要升级
@@ -152,7 +153,7 @@ public class VipServiceImpl implements VipService {
 
             int result = vipMapper.createVipOrder(order);
             if (result <= 0) {
-                throw new RuntimeException("创建订单失败");
+                throw new BusinessException("创建订单失败");
             }
 
             log.info("创建VIP订单成功: orderNo={}, userId={}, vipType={}, amount={}, remark={}",

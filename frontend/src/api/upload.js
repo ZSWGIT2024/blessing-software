@@ -14,9 +14,7 @@ export const initChunkUploadService = (data) => {
 
 /** 上传单个分片（通过backend代理，FormData） */
 export const uploadChunkService = (formData) => {
-  return request.post('/oss/upload/chunk', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' }
-  })
+  return request.post('/oss/upload/chunk', formData)
 }
 
 /** 获取分片直传OSS的签名URL（推荐：前端直接PUT到OSS，绕过backend，速度最快） */
@@ -41,11 +39,9 @@ export const getChunkProgressService = (uploadId) => {
   return request.get(`/oss/upload/progress/${uploadId}`)
 }
 
-/** 小文件直接上传（<5MB） */
+/** 小文件直接上传（<5MB，axios 收到 FormData 会自动设置正确的 Content-Type 含 boundary） */
 export const directUploadService = (formData) => {
-  return request.post('/oss/upload/direct', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' }
-  })
+  return request.post('/oss/upload/direct', formData)
 }
 
 /** 获取上传签名（直传OSS用） */

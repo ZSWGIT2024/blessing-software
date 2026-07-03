@@ -2,6 +2,7 @@ package com.itheima.service.impl;
 
 
 import com.itheima.dto.AvatarFrameWithStatusDTO;
+import com.itheima.exception.BusinessException;
 import com.itheima.mapper.AvatarFrameMapper;
 import com.itheima.mapper.UserAvatarFrameMapper;
 import com.itheima.mapper.UserMapper;
@@ -57,7 +58,7 @@ public class AvatarFrameServiceImpl implements AvatarFrameService {
     public boolean changeUserFrame(Integer userId, Integer frameId) {
         // 检查用户是否拥有该头像框
         if (userFrameMapper.exists(userId, frameId) == 0) {
-            throw new RuntimeException("您尚未解锁该头像框");
+            throw new BusinessException("您尚未解锁该头像框");
         }
 
         // 原子性更新状态
@@ -78,6 +79,29 @@ public class AvatarFrameServiceImpl implements AvatarFrameService {
         uaf.setUnlockTime(new Date());
         uaf.setIsUsing(false);
         userFrameMapper.insert(uaf);
+    }
+
+    @Override
+    @Transactional
+    public void initDefaultFrameForNewUser(Integer userId) {
+        // 解锁 frame 1（默认头像框）并直接设为当前使用
+        if (userFrameMapper.exists(userId, 1) == 0) {
+            UserAvatarFrame uaf = new UserAvatarFrame();
+            uaf.setUserId(userId);
+            uaf.setFrameId(1);
+            uaf.setUnlockTime(new Date());
+            uaf.setIsUsing(true);
+            userFrameMapper.insert(uaf);
+        }
+        // 解锁 frame 9（备用默认框），不设为当前
+        if (userFrameMapper.exists(userId, 9) == 0) {
+            UserAvatarFrame uaf = new UserAvatarFrame();
+            uaf.setUserId(userId);
+            uaf.setFrameId(9);
+            uaf.setUnlockTime(new Date());
+            uaf.setIsUsing(false);
+            userFrameMapper.insert(uaf);
+        }
     }
 
     //获取所有头像框列表带解锁状态

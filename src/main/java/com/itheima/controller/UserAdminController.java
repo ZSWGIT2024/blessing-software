@@ -2,13 +2,17 @@ package com.itheima.controller;
 
 import com.itheima.annotation.RequireAdmin;
 import com.itheima.common.UserConstant;
+import com.itheima.mapper.UserSettingMapper;
 import com.itheima.pojo.Notification;
 import com.itheima.pojo.Result;
 import com.itheima.pojo.User;
+import com.itheima.pojo.UserSetting;
 import com.itheima.service.NotificationService;
 import com.itheima.service.impl.LoginSecurityService;
 import com.itheima.service.UserService;
+import com.itheima.utils.JwtTokenService;
 import com.itheima.utils.ThreadLocalUtil;
+import com.itheima.websocket.ChatWebSocketHandler;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -32,6 +36,9 @@ public class UserAdminController {
     private final UserService userService;
     private final LoginSecurityService loginSecurityService;
     private final NotificationService notificationService;
+    private final JwtTokenService jwtTokenService;
+    private final ChatWebSocketHandler chatWebSocketHandler;
+    private final UserSettingMapper userSettingMapper;
 
     // 优化getUserList方法：
     @RequireAdmin
@@ -99,6 +106,23 @@ public class UserAdminController {
         // 更新用户状态
         boolean success = userService.updateUserStatus(id, status);
         if (success) {
+            if (UserConstant.STATUS_BANNED.equals(status)) {
+                // 同步更新 UserSetting 封禁信息（永久封禁，无到期时间）
+                syncUserSettingBan(id, null);
+                // 强制下线
+                try {
+                    jwtTokenService.incrementTokenVersion(id);
+                    jwtTokenService.revokeRefreshToken(id);
+                    chatWebSocketHandler.kickUser(id, "您的账号已被管理员封禁");
+                } catch (Exception e) {
+                    log.error("封禁后强制下线失败 userId:{}", id, e);
+                }
+                sendAdminNotify(id, "您已被封禁", "您的账号已被管理员封禁（永久），如需解封请联系管理员");
+            } else if (UserConstant.STATUS_ACTIVE.equals(status)) {
+                // 解封时同步更新 UserSetting
+                syncUserSettingUnban(id);
+                sendAdminNotify(id, "封禁已解除", "您的账号封禁已被管理员解除");
+            }
             log.info("管理员更新用户状态: 用户ID={}, 新状态={}", id, status);
             return Result.success("状态更新成功");
         } else {
@@ -282,6 +306,43 @@ public class UserAdminController {
             case 4 -> "终身VIP";
             default -> "未知";
         };
+    }
+
+    /** 同步封禁状态到 UserSetting */
+    private void syncUserSettingBan(Integer userId, LocalDateTime endTime) {
+        try {
+            UserSetting setting = userSettingMapper.selectByUserId(userId);
+            if (setting == null) {
+                setting = new UserSetting();
+                setting.setUserId(userId);
+                setting.setProfileVisibility("public");
+                setting.setPostVisibility("public");
+                setting.setSocialLinksVisibility("public");
+                setting.setAllowStrangerMessages(true);
+                setting.setMuteStatus("none");
+                setting.setBanStatus("banned");
+                setting.setBanEndTime(endTime);
+                userSettingMapper.insert(setting);
+            } else {
+                setting.setBanStatus("banned");
+                setting.setBanEndTime(endTime);
+                userSettingMapper.updateBanInfo(setting);
+            }
+        } catch (Exception e) {
+            log.error("同步UserSetting封禁信息失败 userId:{}", userId, e);
+        }
+    }
+
+    /** 同步解封状态到 UserSetting */
+    private void syncUserSettingUnban(Integer userId) {
+        try {
+            UserSetting setting = userSettingMapper.selectByUserId(userId);
+            if (setting != null && "banned".equals(setting.getBanStatus())) {
+                userSettingMapper.releaseBan(setting.getId());
+            }
+        } catch (Exception e) {
+            log.error("同步UserSetting解封失败 userId:{}", userId, e);
+        }
     }
 
     /** 向目标用户发送系统通知 */

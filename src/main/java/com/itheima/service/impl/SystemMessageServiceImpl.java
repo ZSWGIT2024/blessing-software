@@ -2,7 +2,11 @@ package com.itheima.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.itheima.dto.SystemMessageDTO;
+import com.itheima.mapper.ChatGroupMessageMapper;
+import com.itheima.mapper.NotificationMapper;
 import com.itheima.mapper.SystemMessageMapper;
+import com.itheima.pojo.ChatGroupMessage;
+import com.itheima.pojo.Notification;
 import com.itheima.pojo.Result;
 import com.itheima.pojo.SystemMessage;
 import com.itheima.service.SystemMessageService;
@@ -42,6 +46,8 @@ import java.util.stream.Collectors;
 public class SystemMessageServiceImpl implements SystemMessageService {
 
     private final SystemMessageMapper systemMessageMapper;
+    private final NotificationMapper notificationMapper;
+    private final ChatGroupMessageMapper groupMessageMapper;
     private final ObjectMapper objectMapper;
 
     /**
@@ -85,6 +91,38 @@ public class SystemMessageServiceImpl implements SystemMessageService {
         message.setExpireTime(dto.getExpireTime());
 
         systemMessageMapper.insert(message);
+
+        // 转发：个人消息 → notification 表；群组消息 → chat_group_message 表
+        if ("user".equals(message.getTargetType()) && message.getTargetId() != null) {
+            Notification notif = new Notification();
+            notif.setUserId(Integer.parseInt(message.getTargetId()));
+            notif.setType("system");
+            notif.setTitle(message.getTitle());
+            notif.setContent(message.getContent());
+            notif.setRelatedUserId(senderId);
+            notif.setMessageId(messageId);
+            notif.setIsRead(false);
+            notif.setIsDeleted(false);
+            notificationMapper.insert(notif);
+            log.info("系统消息已转发为用户通知: userId={}, messageId={}", message.getTargetId(), messageId);
+        } else if ("group".equals(message.getTargetType()) && message.getTargetId() != null) {
+            ChatGroupMessage gm = new ChatGroupMessage();
+            gm.setMessageId(messageId);
+            gm.setGroupId(message.getTargetId());
+            gm.setSenderId(senderId);
+            gm.setContentType("system");
+            gm.setContent(message.getContent());
+            gm.setStatus("sent");
+            gm.setIsDeleted(false);
+            try {
+                Map<String, Object> extra = new HashMap<>();
+                extra.put("type", "system_notice");
+                extra.put("title", message.getTitle());
+                gm.setExtraData(objectMapper.writeValueAsString(extra));
+            } catch (Exception ignored) {}
+            groupMessageMapper.insert(gm);
+            log.info("系统消息已转发为群消息: groupId={}, messageId={}", message.getTargetId(), messageId);
+        }
 
         dto.setMessageId(messageId);
         dto.setCreateTime(LocalDateTime.now());
@@ -168,23 +206,11 @@ public class SystemMessageServiceImpl implements SystemMessageService {
     }
 
     /**
-     * 获取用户当前的活跃系统消息
-     * <p>
-     * 返回激活且未过期的消息，目标范围包含：
-     * <ul>
-     *   <li>targetType为"all"的全站通知</li>
-     *   <li>targetType为"user"且targetId等于当前用户ID</li>
-     *   <li>targetType为"group"且targetId是用户所在的群（通过子查询）</li>
-     * </ul>
-     * 结果按创建时间倒序排列。通过Stream API转换为DTO返回。
-     * </p>
-     *
-     * @param userId 用户ID
-     * @return 符合条件的活跃系统消息DTO列表
+     * 获取全局活跃系统消息（仅 targetType = 'all'，无需登录）
      */
     @Override
-    public Result<List<SystemMessageDTO>> getActiveMessages(Integer userId) {
-        List<SystemMessage> messages = systemMessageMapper.selectActiveForUser(String.valueOf(userId));
+    public Result<List<SystemMessageDTO>> getActiveMessages() {
+        List<SystemMessage> messages = systemMessageMapper.selectActiveGlobal();
         List<SystemMessageDTO> dtos = messages.stream().map(this::toDTO).collect(Collectors.toList());
         return Result.success(dtos);
     }
